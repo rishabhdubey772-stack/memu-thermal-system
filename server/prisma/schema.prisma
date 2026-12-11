@@ -1,0 +1,333 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  TECHNICIAN
+}
+
+enum SessionStatus {
+  DRAFT
+  SUBMITTED
+  CORRECTION_REQUIRED
+  APPROVED
+  REJECTED
+  FINAL_APPROVED
+  LOCKED
+}
+
+enum ReadingStatus {
+  PENDING
+  APPROVED
+  CORRECTION_REQUIRED
+  REJECTED
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+enum ReportStatus {
+  GENERATED
+  SENT
+  FAILED
+  PARTIAL
+}
+
+enum EmailStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  teamId       String?
+  team         Team?    @relation(fields: [teamId], references: [id])
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions          InspectionSession[] @relation("TechnicianSessions")
+  readings          TemperatureReading[] @relation("TechnicianReadings")
+  approvals         SupervisorApproval[] @relation("Approver")
+  readingApprovals  TemperatureReading[] @relation("ReadingApprover")
+  correctionRequests CorrectionRequest[] @relation("CorrectionRequester")
+  revisions         ReadingRevision[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]         @relation("AuditActor")
+  reports           WeeklyReport[]     @relation("ReportGenerator")
+  submissionHistory SubmissionHistory[] @relation("SubmissionActor")
+
+  @@index([role])
+  @@index([teamId])
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  name      String   @unique // UNDER GEAR | UPPER GEAR | DMC
+  code      String   @unique // UG | EG | DMC
+  createdAt DateTime @default(now())
+
+  users     User[]
+  sessions  InspectionSession[]
+  points    InspectionPoint[]
+}
+
+model Rake {
+  id          String   @id @default(uuid())
+  rakeNumber  String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  sessions InspectionSession[]
+}
+
+model InspectionPoint {
+  id          String   @id @default(uuid())
+  pointCode   String   @unique // e.g. P-001
+  description String?
+  teamId      String?
+  team        Team?    @relation(fields: [teamId], references: [id])
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  readings TemperatureReading[]
+
+  @@index([teamId])
+}
+
+model InspectionSession {
+  id              String        @id @default(uuid())
+  sessionCode     String        @unique // e.g. INS-2026-0001
+  rakeId          String
+  rake            Rake          @relation(fields: [rakeId], references: [id])
+  teamId          String
+  team            Team          @relation(fields: [teamId], references: [id])
+  technicianId    String
+  technician      User          @relation("TechnicianSessions", fields: [technicianId], references: [id])
+  inspectionDate  DateTime      @db.Date
+  status          SessionStatus @default(DRAFT)
+  supervisorNotes String?
+  submittedAt     DateTime?
+  approvedAt      DateTime?
+  finalApprovedAt DateTime?
+  lockedAt        DateTime?
+  lockedById      String?
+  reopenedReason  String?
+  reopenedById    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  readings          TemperatureReading[]
+  approvals         SupervisorApproval[]
+  correctionRequests CorrectionRequest[]
+  submissionHistory SubmissionHistory[]
+  syncLogs          GoogleSheetSyncLog[]
+
+  @@index([teamId, inspectionDate])
+  @@index([technicianId])
+  @@index([status])
+  @@index([rakeId])
+}
+
+model TemperatureReading {
+  id               String        @id @default(uuid())
+  readingCode      String        @unique // e.g. RD-2026-000001
+  sessionId        String
+  session          InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  pointId          String
+  point            InspectionPoint @relation(fields: [pointId], references: [id])
+  temperature      Float
+  technicianId     String
+  technician       User          @relation("TechnicianReadings", fields: [technicianId], references: [id])
+  entryTimestamp   DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  status           ReadingStatus @default(PENDING)
+  supervisorRemark String?
+  approvedById     String?
+  approvedBy       User?         @relation("ReadingApprover", fields: [approvedById], references: [id])
+  approvedAt       DateTime?
+  locked           Boolean       @default(false)
+  version          Int           @default(1)
+  createdAt        DateTime      @default(now())
+
+  corrections CorrectionRequest[]
+  revisions    ReadingRevision[]
+  syncLogs     GoogleSheetSyncLog[]
+
+  @@unique([sessionId, pointId])
+  @@index([status])
+  @@index([sessionId])
+}
+
+model ReadingRevision {
+  id         String            @id @default(uuid())
+  readingId  String
+  reading    TemperatureReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  oldValue   Float?
+  newValue   Float
+  changedById String
+  changedBy  User              @relation(fields: [changedById], references: [id])
+  reason     String?
+  createdAt  DateTime          @default(now())
+
+  @@index([readingId])
+}
+
+model CorrectionRequest {
+  id           String            @id @default(uuid())
+  readingId    String
+  reading      TemperatureReading @relation(fields: [readingId], references: [id], onDelete: Cascade)
+  sessionId    String
+  session      InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  requestedById String
+  requestedBy  User              @relation("CorrectionRequester", fields: [requestedById], references: [id])
+  remark       String
+  status       String            @default("OPEN") // OPEN | RESOLVED | REJECTED
+  createdAt    DateTime          @default(now())
+  resolvedAt   DateTime?
+
+  @@index([sessionId])
+  @@index([status])
+}
+
+model SupervisorApproval {
+  id          String            @id @default(uuid())
+  sessionId   String
+  session     InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  supervisorId String
+  supervisor  User              @relation("Approver", fields: [supervisorId], references: [id])
+  action      String // SUBMIT_REVIEW | APPROVE | REJECT | REQUEST_CORRECTION | FINAL_APPROVE | LOCK | REOPEN
+  remarks     String?
+  createdAt   DateTime          @default(now())
+
+  @@index([sessionId])
+}
+
+model SubmissionHistory {
+  id         String            @id @default(uuid())
+  sessionId  String
+  session    InspectionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  actorId    String
+  actor      User              @relation("SubmissionActor", fields: [actorId], references: [id])
+  action     String // CREATED | DRAFT_SAVED | SUBMITTED | RESUBMITTED | APPROVED | REJECTED | CORRECTION_REQUESTED | CORRECTED | FINAL_APPROVED | LOCKED | REOPENED
+  details    String?
+  createdAt  DateTime          @default(now())
+
+  @@index([sessionId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation("AuditActor", fields: [actorId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // CORRECTION | APPROVAL | SUBMISSION | REPORT | SYSTEM
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model GoogleSheetSyncLog {
+  id         String            @id @default(uuid())
+  readingId  String?
+  reading    TemperatureReading? @relation(fields: [readingId], references: [id])
+  sessionId  String?
+  session    InspectionSession?  @relation(fields: [sessionId], references: [id])
+  status     SyncStatus        @default(PENDING)
+  attempts   Int               @default(0)
+  message    String?
+  syncedAt   DateTime?
+  createdAt  DateTime          @default(now())
+
+  @@index([status])
+}
+
+model WeeklyReport {
+  id              String       @id @default(uuid())
+  reportCode      String       @unique
+  reportType      String       @default("WEEKLY") // DAILY | WEEKLY | MONTHLY | CUSTOM
+  periodStart     DateTime     @db.Date
+  periodEnd       DateTime     @db.Date
+  generatedAt     DateTime     @default(now())
+  generatedById   String?
+  generatedBy     User?        @relation("ReportGenerator", fields: [generatedById], references: [id])
+  totalSessions   Int          @default(0)
+  totalReadings   Int          @default(0)
+  totalRakes      Int          @default(0)
+  pdfPath         String?
+  excelPath       String?
+  status          ReportStatus @default(GENERATED)
+  emailSentAt     DateTime?
+  retryCount      Int          @default(0)
+  createdAt       DateTime     @default(now())
+
+  emailLogs EmailDeliveryLog[]
+
+  @@index([periodStart, periodEnd])
+}
+
+model EmailDeliveryLog {
+  id           String       @id @default(uuid())
+  reportId     String?
+  report       WeeklyReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  recipient    String
+  status       EmailStatus  @default(PENDING)
+  subject      String?
+  sentAt       DateTime?
+  retryCount   Int          @default(0)
+  errorMessage String?
+  messageId    String?
+  createdAt    DateTime     @default(now())
+
+  @@index([reportId])
+  @@index([status])
+}
+
+model ReportRecipient {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model SystemSettings {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}

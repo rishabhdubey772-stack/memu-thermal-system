@@ -1,0 +1,48 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../AuthContext';
+import { apiError } from '../api';
+
+export default function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setError(''); setBusy(true);
+    try {
+      const user = await login(email, password);
+      navigate(`/${user.role.toLowerCase()}`);
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-900 via-brand-800 to-slate-900 p-4">
+      <div className="w-full max-w-md">
+        <div className="text-center text-white mb-8">
+          <div className="text-3xl font-bold">MEMU Thermal</div>
+          <div className="text-brand-200 mt-1">Scanning Management System</div>
+        </div>
+        <form onSubmit={submit} className="card p-6 md:p-8">
+          <h1 className="text-xl font-bold text-ink-900 mb-1">Sign in</h1>
+          <p className="text-sm text-slate-500 mb-6">Enter your credentials to continue.</p>
+          {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">{error}</div>}
+          <label className="label">Email</label>
+          <input className="input mb-4" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@memu.local" autoComplete="username" />
+          <label className="label">Password</label>
+          <input className="input mb-6" type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
+          <button className="btn-primary w-full !py-3" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form>
+        <p className="text-center text-brand-200 text-xs mt-6">Industrial Thermal Inspection Platform</p>
+      </div>
+    </div>
+  );
+}
