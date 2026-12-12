@@ -5,6 +5,7 @@ const helmet = require('helmet');
 const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
+const fs = require('fs');
 
 const { errorHandler, notFound } = require('./middleware/error');
 const { startScheduler } = require('./services/scheduler');
@@ -55,6 +56,13 @@ app.use('/api/sync', require('./routes/sync'));
 
 // Serve generated reports (protected via /api/reports/download/:id)
 app.use('/reports/files', express.static(path.join(__dirname, '..', 'reports')));
+
+// Serve built frontend (production single-service deploy)
+const clientDist = path.join(__dirname, '..', '..', 'client', 'dist');
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.get(/^(?!\/api|\/reports\/files).*/, (req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+}
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 
