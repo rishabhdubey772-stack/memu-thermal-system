@@ -3,6 +3,7 @@
   "private": true,
   "description": "MEMU Thermal Scanning Management System",
   "scripts": {
-    "build": "echo 'build handled by railway.toml'"
+    "build": "cd client && npm ci --include=dev && npm run build && cd ../server && npm ci --include=dev && npx prisma generate",
+    "start": "cd server && node src/index.js"
   }
 }
