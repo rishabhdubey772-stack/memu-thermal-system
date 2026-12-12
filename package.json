@@ -1,0 +1,8 @@
+{
+  "name": "memu-thermal-system",
+  "private": true,
+  "description": "MEMU Thermal Scanning Management System",
+  "scripts": {
+    "build": "echo 'build handled by railway.toml'"
+  }
+}

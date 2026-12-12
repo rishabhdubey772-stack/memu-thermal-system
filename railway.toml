@@ -1,0 +1,9 @@
+[build]
+builder = "NIXPACKS"
+buildCommand = "cd client && npm ci --include=dev && npm run build && cd ../server && npm ci --include=dev && npx prisma generate"
+
+[deploy]
+startCommand = "cd server && node src/index.js"
+healthcheckPath = "/api/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
