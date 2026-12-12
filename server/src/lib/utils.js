@@ -43,8 +43,25 @@ async function notify(userId, type, title, message, link) {
   }
 }
 
+const DELTA_ALERT_THRESHOLD = 25; // °C — ΔT above this is an alert (per RDSO tracker rule)
+
+function deltaTemp(reading) {
+  if (reading.ambientTemperature == null) return null;
+  return Number((reading.temperature - reading.ambientTemperature).toFixed(1));
+}
+
+function alertStatus(reading) {
+  const d = deltaTemp(reading);
+  if (d == null) return null;
+  return d > DELTA_ALERT_THRESHOLD ? 'ALERT' : 'NORMAL';
+}
+
+function withDerived(reading) {
+  return { ...reading, deltaTemp: deltaTemp(reading), alertStatus: alertStatus(reading) };
+}
+
 function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-module.exports = { generateCode, nextSequentialCode, writeAudit, notify, asyncHandler };
+module.exports = { generateCode, nextSequentialCode, writeAudit, notify, asyncHandler, DELTA_ALERT_THRESHOLD, deltaTemp, alertStatus, withDerived };

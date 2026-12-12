@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../lib/prisma');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { asyncHandler, writeAudit, notify, nextSequentialCode } = require('../lib/utils');
+const { asyncHandler, writeAudit, notify, nextSequentialCode, withDerived } = require('../lib/utils');
 const { HttpError } = require('../middleware/error');
 const { queueSyncForSession } = require('../services/sheetsSync');
 const { notifySupervisors } = require('../services/notify');
@@ -93,7 +93,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
   });
   if (!session) throw new HttpError(404, 'Inspection not found.');
   if (!canAccessSession(req.user, session)) throw new HttpError(403, 'Access denied.');
-  res.json(session);
+  res.json({ ...session, readings: session.readings.map(withDerived) });
 }));
 
 // ---------- CREATE (draft with readings) ----------
@@ -113,6 +113,9 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
     if (!r.pointId) throw new HttpError(400, 'Each reading requires a pointId.');
     const temp = Number(r.temperature);
     if (!Number.isFinite(temp)) throw new HttpError(400, 'Temperature must be a valid number.');
+    const ambient = r.ambientTemperature === undefined || r.ambientTemperature === null || r.ambientTemperature === ''
+      ? null : Number(r.ambientTemperature);
+    if (ambient !== null && !Number.isFinite(ambient)) throw new HttpError(400, 'Ambient temperature must be a valid number.');
     if (seen.has(r.pointId)) throw new HttpError(400, `Duplicate Point ID in submission: ${r.pointId}`);
     seen.add(r.pointId);
   }
@@ -140,12 +143,15 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
     });
     for (let i = 0; i < readings.length; i++) {
       const r = readings[i];
+      const ambient = r.ambientTemperature === undefined || r.ambientTemperature === null || r.ambientTemperature === ''
+        ? null : Number(r.ambientTemperature);
       await tx.temperatureReading.create({
         data: {
           readingCode: readingCodes[i],
           sessionId: s.id,
           pointId: r.pointId,
           temperature: Number(r.temperature),
+          ambientTemperature: ambient,
           technicianId: technician.id,
           status: 'PENDING',
         },
@@ -181,27 +187,40 @@ router.put('/:id', asyncHandler(async (req, res) => {
         if (!point) throw new HttpError(400, `Invalid pointId: ${r.pointId}`);
         const temp = Number(r.temperature);
         if (!Number.isFinite(temp)) throw new HttpError(400, 'Temperature must be a valid number.');
+        const ambient = r.ambientTemperature === undefined
+          ? undefined
+          : (r.ambientTemperature === null || r.ambientTemperature === '' ? null : Number(r.ambientTemperature));
+        if (ambient !== undefined && ambient !== null && !Number.isFinite(ambient)) {
+          throw new HttpError(400, 'Ambient temperature must be a valid number.');
+        }
 
         const existing = existingByPoint.get(r.pointId);
         if (existing) {
           if (existing.locked) throw new HttpError(423, `Reading for point ${point.pointCode} is locked.`);
-          if (existing.temperature !== temp) {
-            await tx.readingRevision.create({
-              data: {
-                readingId: existing.id,
-                oldValue: existing.temperature,
-                newValue: temp,
-                changedById: req.user.id,
-                reason: r.reason || (session.status === 'CORRECTION_REQUIRED' ? 'Correction resubmission' : 'Draft edit'),
-              },
-            });
+          const tempChanged = existing.temperature !== temp;
+          const ambientChanged = ambient !== undefined && (existing.ambientTemperature ?? null) !== ambient;
+          if (tempChanged || ambientChanged) {
+            if (tempChanged) {
+              await tx.readingRevision.create({
+                data: {
+                  readingId: existing.id,
+                  oldValue: existing.temperature,
+                  newValue: temp,
+                  changedById: req.user.id,
+                  reason: r.reason || (session.status === 'CORRECTION_REQUIRED' ? 'Correction resubmission' : 'Draft edit'),
+                },
+              });
+            }
             await tx.temperatureReading.update({
               where: { id: existing.id },
               data: {
                 temperature: temp,
-                status: session.status === 'CORRECTION_REQUIRED' ? 'PENDING' : existing.status,
-                version: { increment: 1 },
-                supervisorRemark: null,
+                ...(ambient !== undefined ? { ambientTemperature: ambient } : {}),
+                ...(tempChanged ? {
+                  status: session.status === 'CORRECTION_REQUIRED' ? 'PENDING' : existing.status,
+                  version: { increment: 1 },
+                  supervisorRemark: null,
+                } : {}),
               },
             });
           }
@@ -213,6 +232,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
               sessionId: session.id,
               pointId: r.pointId,
               temperature: temp,
+              ambientTemperature: ambient ?? null,
               technicianId: req.user.id,
               status: 'PENDING',
             },

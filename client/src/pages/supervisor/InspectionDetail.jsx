@@ -86,7 +86,7 @@ export default function SupervisorInspectionDetail() {
         <table className="w-full">
           <thead><tr>
             {reviewable && <th className="table-th">Include</th>}
-            <th className="table-th">Point</th><th className="table-th">Temperature (°C)</th><th className="table-th">Status</th><th className="table-th">Supervisor Remark</th><th className="table-th">Entry Time</th>
+            <th className="table-th">Point</th><th className="table-th">Max Temp (°C)</th><th className="table-th">Ambient (°C)</th><th className="table-th">ΔT (°C)</th><th className="table-th">Alert</th><th className="table-th">Status</th><th className="table-th">Supervisor Remark</th><th className="table-th">Entry Time</th>
           </tr></thead>
           <tbody>
             {session.readings.map(rd => (
@@ -98,6 +98,17 @@ export default function SupervisorInspectionDetail() {
                 )}
                 <td className="table-td font-medium">{rd.point.pointCode}</td>
                 <td className="table-td font-semibold">{rd.temperature} °C</td>
+                <td className="table-td">{rd.ambientTemperature != null ? `${rd.ambientTemperature} °C` : '—'}</td>
+                <td className="table-td font-semibold">
+                  {rd.deltaTemp != null ? (
+                    <span className={rd.alertStatus === 'ALERT' ? 'text-red-600' : 'text-emerald-600'}>{rd.deltaTemp} °C</span>
+                  ) : '—'}
+                </td>
+                <td className="table-td">
+                  {rd.alertStatus ? (
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${rd.alertStatus === 'ALERT' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{rd.alertStatus}</span>
+                  ) : '—'}
+                </td>
                 <td className="table-td"><StatusBadge status={rd.status} /></td>
                 <td className="table-td text-xs text-slate-600 max-w-[220px]">{rd.supervisorRemark || '—'}</td>
                 <td className="table-td text-xs">{new Date(rd.entryTimestamp).toLocaleString()}</td>

@@ -42,10 +42,13 @@ function getGoogleAuthStatus() {
   };
 }
 
+const { deltaTemp, alertStatus } = require('../lib/utils');
+
 const MASTER_SHEET = 'Master';
 const HEADERS = [
   'S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team',
-  'Point ID', 'Temperature (°C)', 'Technician Name', 'Entry Time', 'Submission Time',
+  'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status',
+  'Technician Name', 'Entry Time', 'Submission Time',
   'Submission Status', 'Supervisor Name', 'Approval Status', 'Approval Time', 'Supervisor Remarks',
 ];
 
@@ -53,9 +56,10 @@ async function ensureSheet(dbClient) {
   const ctx = await getSheetsClient();
   if (!ctx) return null;
   try {
+    const lastCol = String.fromCharCode(64 + HEADERS.length);
     await ctx.client.spreadsheets.values.update({
       spreadsheetId: ctx.spreadsheetId,
-      range: `${MASTER_SHEET}!A1:P1`,
+      range: `${MASTER_SHEET}!A1:${lastCol}1`,
       valueInputOption: 'RAW',
       requestBody: { values: [HEADERS] },
     });
@@ -76,6 +80,9 @@ function readingToRow(index, r) {
     r.session.team.name,
     r.point.pointCode,
     r.temperature,
+    r.ambientTemperature ?? '',
+    deltaTemp(r) ?? '',
+    alertStatus(r) ?? '',
     r.technician.name,
     r.entryTimestamp.toISOString(),
     r.session.submittedAt ? r.session.submittedAt.toISOString() : '',

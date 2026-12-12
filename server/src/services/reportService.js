@@ -50,6 +50,7 @@ async function buildReportData(periodStart, periodEnd) {
     approvedInspections: approvedSessions,
     correctionRequired: correctionSessions,
     rejectedInspections: rejectedSessions,
+    deltaAlerts: readings.filter(r => r.ambientTemperature != null && (r.temperature - r.ambientTemperature) > 25).length,
   };
 
   // Team-wise stats
@@ -389,6 +390,7 @@ async function generateExcel(data, reportCode) {
     'Approved Inspections': summary.approvedInspections,
     'Correction Required': summary.correctionRequired,
     'Rejected Inspections': summary.rejectedInspections,
+    'Delta-T Alerts (>25°C)': summary.deltaAlerts,
   }).forEach(([k, v]) => ws1.addRow([k, v]));
   styleSheet(ws1, [40, 20]);
   ws1.getRow(1).font = { bold: true, size: 14 };
@@ -406,18 +408,21 @@ async function generateExcel(data, reportCode) {
 
   // Sheet 5: Detailed Inspection Records
   const ws5 = workbook.addWorksheet('Detailed Records');
-  ws5.addRow(['S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team', 'Point ID', 'Temperature (°C)', 'Technician', 'Entry Time', 'Submission Time', 'Submission Status', 'Supervisor', 'Approval Status', 'Approval Time', 'Remarks']);
+  ws5.addRow(['S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team', 'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status', 'Technician', 'Entry Time', 'Submission Time', 'Submission Status', 'Supervisor', 'Approval Status', 'Approval Time', 'Remarks']);
   readings.forEach((r, i) => {
     ws5.addRow([
       i + 1, r.session.sessionCode, r.readingCode, fmt(r.session.inspectionDate),
       r.session.rake.rakeNumber, r.session.team.name, r.point.pointCode,
-      r.temperature, r.technician?.name || r.session.technician.name,
+      r.temperature, r.ambientTemperature ?? '',
+      r.ambientTemperature != null ? Number((r.temperature - r.ambientTemperature).toFixed(1)) : '',
+      r.ambientTemperature != null ? (r.temperature - r.ambientTemperature > 25 ? 'ALERT' : 'NORMAL') : '',
+      r.technician?.name || r.session.technician.name,
       r.entryTimestamp, r.session.submittedAt || '', r.session.status,
       r.approvedBy?.name || '', r.status, r.approvedAt || '', r.supervisorRemark || '',
     ]);
   });
-  styleSheet(ws5, [7, 18, 20, 14, 14, 14, 12, 14, 20, 20, 20, 16, 18, 16, 20, 30]);
-  ws5.autoFilter = { from: 'A1', to: `P${readings.length + 1}` };
+  styleSheet(ws5, [7, 18, 20, 14, 14, 14, 12, 13, 15, 11, 12, 20, 20, 20, 16, 18, 16, 20, 30]);
+  ws5.autoFilter = { from: 'A1', to: `S${readings.length + 1}` };
 
   // Sheet 6: Approval Status
   const ws6 = workbook.addWorksheet('Approval Status');

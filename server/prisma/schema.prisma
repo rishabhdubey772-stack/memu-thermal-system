@@ -153,6 +153,7 @@ model TemperatureReading {
   pointId          String
   point            InspectionPoint @relation(fields: [pointId], references: [id])
   temperature      Float
+  ambientTemperature Float?
   technicianId     String
   technician       User          @relation("TechnicianReadings", fields: [technicianId], references: [id])
   entryTimestamp   DateTime      @default(now())

@@ -5,24 +5,29 @@
  *  1. Open your spreadsheet: MEMU THERMAL SCANNING MASTER DATABASE
  *  2. Menu: Extensions → Apps Script
  *  3. Delete the default code, paste this ENTIRE file, Save.
- *  4. Click Deploy → New deployment → type: Web app
- *       - Execute as: Me
- *       - Who has access: Anyone
- *     → Deploy → copy the Web app URL.
- *  5. Give me the URL (or paste it into server/.env as GOOGLE_APPS_SCRIPT_URL).
+ *  4. Click Deploy → Manage deployments → ✏️ → Version: New version → Deploy
+ *     (keeps the same /exec URL — no need to send it again)
  *
  * The script upserts rows keyed on "Reading ID" — re-syncs update in place,
- * never duplicate.
+ * never duplicate. Column layout matches server HEADERS (19 columns).
  */
 
 const SHEET_NAME = 'Master';
 const HEADERS = [
   'S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team',
-  'Point ID', 'Temperature (°C)', 'Technician Name', 'Entry Time', 'Submission Time',
+  'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status',
+  'Technician Name', 'Entry Time', 'Submission Time',
   'Submission Status', 'Supervisor Name', 'Approval Status', 'Approval Time', 'Supervisor Remarks'
 ];
 
 const SHEET_ID = '1fgptHIgrH21d524qX3esslx34nxFbIe8YFQbe26Jbu0';
+
+function styleHeader(sh) {
+  sh.getRange(1, 1, 1, HEADERS.length)
+    .setValues([HEADERS])
+    .setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+}
 
 function getSheet() {
   // Works both container-bound (Extensions → Apps Script) and standalone
@@ -32,17 +37,11 @@ function getSheet() {
   let sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) {
     sh = ss.insertSheet(SHEET_NAME);
-    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
-      .setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
-    sh.setFrozenRows(1);
+    styleHeader(sh);
   } else {
-    // Ensure header row exists
+    // Ensure header row matches current layout (extends columns if needed)
     const h = sh.getRange(1, 1, 1, HEADERS.length).getValues()[0];
-    if (h.join('|') !== HEADERS.join('|')) {
-      sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
-        .setFontWeight('bold').setBackground('#1e3a8a').setFontColor('#ffffff');
-      sh.setFrozenRows(1);
-    }
+    if (h.join('|') !== HEADERS.join('|')) styleHeader(sh);
   }
   return sh;
 }
@@ -53,9 +52,12 @@ function doPost(e) {
     const sh = getSheet();
     const lastRow = sh.getLastRow();
 
-    // Payload: { readingCode, headers:[15 cols without S.No.], row:[15 values] }
+    // Payload: { readingCode, headers:[18 cols without S.No.], row:[18 values] }
     const readingCode = body.readingCode;
-    const rowValues = [''].concat(body.row || []); // col A S.No. filled below
+    const rowValues = [''].concat(body.row || []);
+    // Pad/truncate to header width so setValues never fails on size mismatch
+    while (rowValues.length < HEADERS.length) rowValues.push('');
+    rowValues.length = HEADERS.length;
 
     // Find existing row by Reading ID in column C
     let targetRow = -1;
@@ -69,10 +71,8 @@ function doPost(e) {
     if (targetRow === -1) {
       targetRow = lastRow + 1;
       rowValues[0] = targetRow - 1; // S.No.
-      sh.getRange(targetRow, 1, 1, HEADERS.length).setValues([rowValues]);
-    } else {
-      sh.getRange(targetRow, 1, 1, HEADERS.length).setValues([rowValues]);
     }
+    sh.getRange(targetRow, 1, 1, HEADERS.length).setValues([rowValues]);
 
     return ContentService
       .createTextOutput(JSON.stringify({ ok: true, row: targetRow }))

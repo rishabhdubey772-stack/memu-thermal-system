@@ -10,7 +10,7 @@ export default function NewInspection() {
   const [points, setPoints] = useState([]);
   const [rakeId, setRakeId] = useState('');
   const [inspectionDate, setInspectionDate] = useState(new Date().toISOString().slice(0, 10));
-  const [rows, setRows] = useState([{ pointId: '', temperature: '' }]);
+  const [rows, setRows] = useState([{ pointId: '', temperature: '', ambientTemperature: '' }]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -25,16 +25,22 @@ export default function NewInspection() {
   function updateRow(i, field, value) {
     setRows(rs => rs.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
   }
-  function addRow() { setRows(rs => [...rs, { pointId: '', temperature: '' }]); }
+  function addRow() { setRows(rs => [...rs, { pointId: '', temperature: '', ambientTemperature: '' }]); }
   function removeRow(i) { setRows(rs => rs.filter((_, idx) => idx !== i)); }
 
-  const valid = rakeId && rows.every(r => r.pointId && r.temperature !== '' && Number.isFinite(Number(r.temperature)));
+  const numOk = v => v !== '' && Number.isFinite(Number(v));
+  const valid = rakeId && rows.every(r => r.pointId && numOk(r.temperature) && numOk(r.ambientTemperature));
+
+  function deltaOf(r) {
+    if (!numOk(r.temperature) || !numOk(r.ambientTemperature)) return null;
+    return Number((Number(r.temperature) - Number(r.ambientTemperature)).toFixed(1));
+  }
 
   async function save(submit = false) {
     setError('');
     if (!rakeId) return setError('Please select a Rake Number.');
     if (rows.some(r => !r.pointId)) return setError('Every row needs a Point ID.');
-    if (rows.some(r => r.temperature === '' || !Number.isFinite(Number(r.temperature)))) return setError('Temperature must be a valid number for every row.');
+    if (rows.some(r => !numOk(r.temperature) || !numOk(r.ambientTemperature))) return setError('Max temperature and ambient temperature must be valid numbers for every row.');
     const dup = rows.map(r => r.pointId).filter((v, i, a) => a.indexOf(v) !== i);
     if (dup.length) return setError(`Duplicate Point ID(s): ${dup.join(', ')}`);
 
@@ -43,7 +49,7 @@ export default function NewInspection() {
       const res = await api.post('/inspections', {
         rakeId,
         inspectionDate,
-        readings: rows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature) })),
+        readings: rows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: Number(r.ambientTemperature) })),
       });
       if (submit) {
         await api.post(`/inspections/${res.data.id}/submit`);
@@ -91,8 +97,11 @@ export default function NewInspection() {
           <button className="btn-secondary !py-2 !px-3 text-sm" onClick={addRow}>+ Add Point</button>
         </div>
         <div className="space-y-3">
-          {rows.map((row, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
+          {rows.map((row, i) => {
+            const d = deltaOf(row);
+            const alert = d != null && d > 25;
+            return (
+            <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
               <div>
                 <label className="label">Point ID</label>
                 <select className="input" value={row.pointId} onChange={e => updateRow(i, 'pointId', e.target.value)}>
@@ -105,7 +114,7 @@ export default function NewInspection() {
                 </select>
               </div>
               <div>
-                <label className="label">Temperature (°C)</label>
+                <label className="label">Max Temp (°C) *</label>
                 <input
                   className="input"
                   type="number"
@@ -116,9 +125,30 @@ export default function NewInspection() {
                   onChange={e => updateRow(i, 'temperature', e.target.value)}
                 />
               </div>
+              <div>
+                <label className="label">Ambient Temp (°C) *</label>
+                <input
+                  className="input"
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  placeholder="e.g. 30.0"
+                  value={row.ambientTemperature}
+                  onChange={e => updateRow(i, 'ambientTemperature', e.target.value)}
+                />
+              </div>
               <button className="btn-danger !px-3 !py-2.5" onClick={() => removeRow(i)} disabled={rows.length === 1}>✕</button>
+              {d != null && (
+                <div className="col-span-2 sm:col-span-4 -mt-1 text-xs">
+                  ΔT = <b>{d} °C</b>{' '}
+                  <span className={alert ? 'text-red-600 font-bold' : 'text-emerald-600 font-semibold'}>
+                    {alert ? '⚠ ALERT (>25°C)' : 'NORMAL'}
+                  </span>
+                </div>
+              )}
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
