@@ -10,7 +10,7 @@ export default function NewInspection() {
   const [points, setPoints] = useState([]);
   const [rakeId, setRakeId] = useState('');
   const [inspectionDate, setInspectionDate] = useState(new Date().toISOString().slice(0, 10));
-  const [rows, setRows] = useState([{ pointId: '', temperature: '', ambientTemperature: '' }]);
+  const [rows, setRows] = useState([{ pointId: '', temperature: '', ambientTemperature: '', entryRemark: '' }]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
@@ -25,22 +25,20 @@ export default function NewInspection() {
   function updateRow(i, field, value) {
     setRows(rs => rs.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
   }
-  function addRow() { setRows(rs => [...rs, { pointId: '', temperature: '', ambientTemperature: '' }]); }
+  function addRow() { setRows(rs => [...rs, { pointId: '', temperature: '', ambientTemperature: '', entryRemark: '' }]); }
   function removeRow(i) { setRows(rs => rs.filter((_, idx) => idx !== i)); }
 
   const numOk = v => v !== '' && Number.isFinite(Number(v));
-  const valid = rakeId && rows.every(r => r.pointId && numOk(r.temperature) && numOk(r.ambientTemperature));
-
-  function deltaOf(r) {
-    if (!numOk(r.temperature) || !numOk(r.ambientTemperature)) return null;
-    return Number((Number(r.temperature) - Number(r.ambientTemperature)).toFixed(1));
-  }
+  const deltaOf = r => (!numOk(r.temperature) || !numOk(r.ambientTemperature)) ? null : Number((Number(r.temperature) - Number(r.ambientTemperature)).toFixed(1));
+  const needsRemark = r => { const d = deltaOf(r); return d != null && d >= 25; };
+  const valid = rakeId && rows.every(r => r.pointId && numOk(r.temperature) && numOk(r.ambientTemperature) && (!needsRemark(r) || (r.entryRemark || '').trim() !== ''));
 
   async function save(submit = false) {
     setError('');
     if (!rakeId) return setError('Please select a Rake Number.');
     if (rows.some(r => !r.pointId)) return setError('Every row needs a Point ID.');
     if (rows.some(r => !numOk(r.temperature) || !numOk(r.ambientTemperature))) return setError('Max temperature and ambient temperature must be valid numbers for every row.');
+    if (rows.some(r => needsRemark(r) && !(r.entryRemark || '').trim())) return setError('A remark is required for every row where ΔT is 25°C or above.');
     const dup = rows.map(r => r.pointId).filter((v, i, a) => a.indexOf(v) !== i);
     if (dup.length) return setError(`Duplicate Point ID(s): ${dup.join(', ')}`);
 
@@ -50,7 +48,7 @@ export default function NewInspection() {
         rakeId,
         inspectionDate,
         teamId: joinedTeam?.id || undefined,
-        readings: rows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: Number(r.ambientTemperature) })),
+        readings: rows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: Number(r.ambientTemperature), entryRemark: (r.entryRemark || '').trim() || null })),
       });
       if (submit) {
         await api.post(`/inspections/${res.data.id}/submit`);
@@ -103,7 +101,12 @@ export default function NewInspection() {
         <div className="space-y-3">
           {rows.map((row, i) => {
             const d = deltaOf(row);
-            const alert = d != null && d > 25;
+            const level = d == null ? null : d > 25 ? 'alert' : d === 25 ? 'warning' : 'normal';
+            const badge = level === 'alert'
+              ? <span className="text-red-600 font-bold">⚠ ALERT (&gt;25°C)</span>
+              : level === 'warning'
+              ? <span className="text-amber-600 font-bold">⚠ WARNING (=25°C)</span>
+              : <span className="text-emerald-600 font-semibold">NORMAL (&lt;25°C)</span>;
             return (
             <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1fr_auto] gap-2 items-end">
               <div>
@@ -144,10 +147,18 @@ export default function NewInspection() {
               <button className="btn-danger !px-3 !py-2.5" onClick={() => removeRow(i)} disabled={rows.length === 1}>✕</button>
               {d != null && (
                 <div className="col-span-2 sm:col-span-4 -mt-1 text-xs">
-                  ΔT = <b>{d} °C</b>{' '}
-                  <span className={alert ? 'text-red-600 font-bold' : 'text-emerald-600 font-semibold'}>
-                    {alert ? '⚠ ALERT (>25°C)' : 'NORMAL'}
-                  </span>
+                  ΔT = <b>{d} °C</b>{' '}{badge}
+                </div>
+              )}
+              {level !== 'normal' && level != null && (
+                <div className="col-span-2 sm:col-span-4 -mt-1">
+                  <label className="label !mb-1">Entry Remark {level === 'alert' ? '(required — ΔT above 25°C)' : '(required — ΔT at 25°C)'}</label>
+                  <input
+                    className="input"
+                    value={row.entryRemark}
+                    onChange={e => updateRow(i, 'entryRemark', e.target.value)}
+                    placeholder="Reason / observation for this reading…"
+                  />
                 </div>
               )}
             </div>

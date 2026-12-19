@@ -49,7 +49,7 @@ const HEADERS = [
   'S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team',
   'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status',
   'Technician Name', 'Entry Time', 'Submission Time',
-  'Submission Status', 'Supervisor Name', 'Approval Status', 'Approval Time', 'Supervisor Remarks',
+  'Submission Status', 'Supervisor Name', 'Approval Status', 'Approval Time', 'Supervisor Remarks', 'Entry Remark',
 ];
 
 async function ensureSheet(dbClient) {
@@ -91,6 +91,7 @@ function readingToRow(index, r) {
     r.status,
     r.approvedAt ? r.approvedAt.toISOString() : '',
     r.supervisorRemark || '',
+    r.entryRemark || '',
   ];
 }
 

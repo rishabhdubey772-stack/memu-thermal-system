@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import api, { apiError } from '../api';
+import { useAuth } from '../AuthContext';
 
 export default function RakeManager() {
+  const { user } = useAuth();
+  const canManage = user?.role === 'ADMIN';
   const [rakes, setRakes] = useState([]);
   const [form, setForm] = useState({});
   const [editing, setEditing] = useState(null);
@@ -44,6 +47,7 @@ export default function RakeManager() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {canManage && (
       <form onSubmit={submit} className="card p-5 h-fit">
         <h3 className="font-bold mb-3">{editing ? 'Edit Rake' : 'Add Rake'}</h3>
         {error && <div className="mb-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">{error}</div>}
@@ -59,9 +63,10 @@ export default function RakeManager() {
           {editing && <button type="button" className="btn-secondary" onClick={resetForm}>Cancel</button>}
         </div>
       </form>
-      <div className="card lg:col-span-2 overflow-x-auto">
+      )}
+      <div className={`${canManage ? 'lg:col-span-2' : 'lg:col-span-3'} card overflow-x-auto`}>
         <table className="w-full">
-          <thead><tr><th className="table-th">Rake Number</th><th className="table-th">Description</th><th className="table-th">Remarks</th><th className="table-th">Active</th><th className="table-th"></th></tr></thead>
+          <thead><tr><th className="table-th">Rake Number</th><th className="table-th">Description</th><th className="table-th">Remarks</th><th className="table-th">Active</th>{canManage && <th className="table-th"></th>}</tr></thead>
           <tbody>{rakes.map(r => (
             <tr key={r.id}>
               <td className="table-td font-medium">{r.rakeNumber}</td>
@@ -70,11 +75,13 @@ export default function RakeManager() {
                 {r.remarks ? <span className="whitespace-pre-wrap">{r.remarks.length > 120 ? r.remarks.slice(0, 120) + '…' : r.remarks}</span> : '—'}
               </td>
               <td className="table-td">{r.isActive ? 'Yes' : 'No'}</td>
+              {canManage && (
               <td className="table-td whitespace-nowrap">
                 <button className="text-brand-600 text-sm font-semibold mr-3" onClick={() => startEdit(r)}>Edit</button>
                 <button className="text-slate-500 text-sm font-semibold mr-3" onClick={() => toggleActive(r)}>{r.isActive ? 'Deactivate' : 'Activate'}</button>
                 <button className="text-red-600 text-sm font-semibold" onClick={() => remove(r)}>Delete</button>
               </td>
+              )}
             </tr>
           ))}</tbody>
         </table>

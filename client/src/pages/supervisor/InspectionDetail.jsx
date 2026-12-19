@@ -101,16 +101,19 @@ export default function SupervisorInspectionDetail() {
                 <td className="table-td">{rd.ambientTemperature != null ? `${rd.ambientTemperature} °C` : '—'}</td>
                 <td className="table-td font-semibold">
                   {rd.deltaTemp != null ? (
-                    <span className={rd.alertStatus === 'ALERT' ? 'text-red-600' : 'text-emerald-600'}>{rd.deltaTemp} °C</span>
+                    <span className={rd.alertStatus === 'ALERT' ? 'text-red-600' : rd.alertStatus === 'WARNING' ? 'text-amber-600' : 'text-emerald-600'}>{rd.deltaTemp} °C</span>
                   ) : '—'}
                 </td>
                 <td className="table-td">
                   {rd.alertStatus ? (
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${rd.alertStatus === 'ALERT' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'}`}>{rd.alertStatus}</span>
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded ${rd.alertStatus === 'ALERT' ? 'bg-red-100 text-red-700' : rd.alertStatus === 'WARNING' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>{rd.alertStatus}</span>
                   ) : '—'}
                 </td>
                 <td className="table-td"><StatusBadge status={rd.status} /></td>
-                <td className="table-td text-xs text-slate-600 max-w-[220px]">{rd.supervisorRemark || '—'}</td>
+                <td className="table-td text-xs text-slate-600 max-w-[220px]">
+                  {rd.supervisorRemark || '—'}
+                  {rd.entryRemark && <div className="text-amber-700 mt-0.5">Entry: {rd.entryRemark}</div>}
+                </td>
                 <td className="table-td text-xs">{new Date(rd.entryTimestamp).toLocaleString()}</td>
               </tr>
             ))}

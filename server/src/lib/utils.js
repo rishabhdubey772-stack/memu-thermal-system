@@ -53,7 +53,9 @@ function deltaTemp(reading) {
 function alertStatus(reading) {
   const d = deltaTemp(reading);
   if (d == null) return null;
-  return d > DELTA_ALERT_THRESHOLD ? 'ALERT' : 'NORMAL';
+  if (d > DELTA_ALERT_THRESHOLD) return 'ALERT';   // red — above 25°C
+  if (d === DELTA_ALERT_THRESHOLD) return 'WARNING'; // yellow — exactly 25°C
+  return 'NORMAL';                                  // green — below 25°C
 }
 
 function withDerived(reading) {

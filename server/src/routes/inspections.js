@@ -124,6 +124,11 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
     const ambient = r.ambientTemperature === undefined || r.ambientTemperature === null || r.ambientTemperature === ''
       ? null : Number(r.ambientTemperature);
     if (ambient !== null && !Number.isFinite(ambient)) throw new HttpError(400, 'Ambient temperature must be a valid number.');
+    const remark = r.entryRemark ? String(r.entryRemark).trim() : '';
+    if (ambient !== null) {
+      const d = Number((temp - ambient).toFixed(1));
+      if (d >= 25 && !remark) throw new HttpError(400, `Entry remark is required when ΔT is 25°C or above (point ${r.pointId}).`);
+    }
     if (seen.has(r.pointId)) throw new HttpError(400, `Duplicate Point ID in submission: ${r.pointId}`);
     seen.add(r.pointId);
   }
@@ -153,6 +158,7 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
       const r = readings[i];
       const ambient = r.ambientTemperature === undefined || r.ambientTemperature === null || r.ambientTemperature === ''
         ? null : Number(r.ambientTemperature);
+      const remark = r.entryRemark ? String(r.entryRemark).trim() : null;
       await tx.temperatureReading.create({
         data: {
           readingCode: readingCodes[i],
@@ -160,6 +166,7 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
           pointId: r.pointId,
           temperature: Number(r.temperature),
           ambientTemperature: ambient,
+          entryRemark: remark,
           technicianId: technician.id,
           status: 'PENDING',
         },
@@ -201,13 +208,23 @@ router.put('/:id', asyncHandler(async (req, res) => {
         if (ambient !== undefined && ambient !== null && !Number.isFinite(ambient)) {
           throw new HttpError(400, 'Ambient temperature must be a valid number.');
         }
+        const remark = r.entryRemark === undefined ? undefined : (r.entryRemark ? String(r.entryRemark).trim() : null);
 
         const existing = existingByPoint.get(r.pointId);
         if (existing) {
           if (existing.locked) throw new HttpError(423, `Reading for point ${point.pointCode} is locked.`);
+          const effAmbient = ambient !== undefined ? ambient : existing.ambientTemperature;
+          if (effAmbient != null) {
+            const d = Number((temp - effAmbient).toFixed(1));
+            const effRemark = remark !== undefined ? remark : existing.entryRemark;
+            if (d >= 25 && !effRemark) {
+              throw new HttpError(400, `Entry remark is required when ΔT is 25°C or above (point ${point.pointCode}).`);
+            }
+          }
+          const remarkChanged = remark !== undefined && (existing.entryRemark ?? null) !== remark;
           const tempChanged = existing.temperature !== temp;
           const ambientChanged = ambient !== undefined && (existing.ambientTemperature ?? null) !== ambient;
-          if (tempChanged || ambientChanged) {
+          if (tempChanged || ambientChanged || remarkChanged) {
             if (tempChanged) {
               await tx.readingRevision.create({
                 data: {
@@ -224,6 +241,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
               data: {
                 temperature: temp,
                 ...(ambient !== undefined ? { ambientTemperature: ambient } : {}),
+                ...(remark !== undefined ? { entryRemark: remark } : {}),
                 ...(tempChanged ? {
                   status: session.status === 'CORRECTION_REQUIRED' ? 'PENDING' : existing.status,
                   version: { increment: 1 },
@@ -241,6 +259,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
               pointId: r.pointId,
               temperature: temp,
               ambientTemperature: ambient ?? null,
+              entryRemark: remark ?? null,
               technicianId: req.user.id,
               status: 'PENDING',
             },

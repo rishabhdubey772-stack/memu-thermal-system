@@ -408,21 +408,22 @@ async function generateExcel(data, reportCode) {
 
   // Sheet 5: Detailed Inspection Records
   const ws5 = workbook.addWorksheet('Detailed Records');
-  ws5.addRow(['S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team', 'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status', 'Technician', 'Entry Time', 'Submission Time', 'Submission Status', 'Supervisor', 'Approval Status', 'Approval Time', 'Remarks']);
+  ws5.addRow(['S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team', 'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status', 'Technician', 'Entry Time', 'Submission Time', 'Submission Status', 'Supervisor', 'Approval Status', 'Approval Time', 'Remarks', 'Entry Remark']);
   readings.forEach((r, i) => {
     ws5.addRow([
       i + 1, r.session.sessionCode, r.readingCode, fmt(r.session.inspectionDate),
       r.session.rake.rakeNumber, r.session.team.name, r.point.pointCode,
       r.temperature, r.ambientTemperature ?? '',
       r.ambientTemperature != null ? Number((r.temperature - r.ambientTemperature).toFixed(1)) : '',
-      r.ambientTemperature != null ? (r.temperature - r.ambientTemperature > 25 ? 'ALERT' : 'NORMAL') : '',
+      r.ambientTemperature != null ? (() => { const d = Number((r.temperature - r.ambientTemperature).toFixed(1)); return d > 25 ? 'ALERT' : d === 25 ? 'WARNING' : 'NORMAL'; })() : '',
       r.technician?.name || r.session.technician.name,
       r.entryTimestamp, r.session.submittedAt || '', r.session.status,
       r.approvedBy?.name || '', r.status, r.approvedAt || '', r.supervisorRemark || '',
+      r.entryRemark || '',
     ]);
   });
-  styleSheet(ws5, [7, 18, 20, 14, 14, 14, 12, 13, 15, 11, 12, 20, 20, 20, 16, 18, 16, 20, 30]);
-  ws5.autoFilter = { from: 'A1', to: `S${readings.length + 1}` };
+  styleSheet(ws5, [7, 18, 20, 14, 14, 14, 12, 13, 15, 11, 12, 20, 20, 20, 16, 18, 16, 20, 30, 30]);
+  ws5.autoFilter = { from: 'A1', to: `T${readings.length + 1}` };
 
   // Sheet 6: Approval Status
   const ws6 = workbook.addWorksheet('Approval Status');

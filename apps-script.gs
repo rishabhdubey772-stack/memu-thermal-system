@@ -17,7 +17,7 @@ const HEADERS = [
   'S.No.', 'Inspection ID', 'Reading ID', 'Inspection Date', 'Rake Number', 'Team',
   'Point ID', 'Max Temp (°C)', 'Ambient Temp (°C)', 'Delta T (°C)', 'Alert Status',
   'Technician Name', 'Entry Time', 'Submission Time',
-  'Submission Status', 'Supervisor Name', 'Approval Status', 'Approval Time', 'Supervisor Remarks'
+  'Submission Status', 'Supervisor Name', 'Approval Status', 'Approval Time', 'Supervisor Remarks', 'Entry Remark'
 ];
 
 const SHEET_ID = '1fgptHIgrH21d524qX3esslx34nxFbIe8YFQbe26Jbu0';

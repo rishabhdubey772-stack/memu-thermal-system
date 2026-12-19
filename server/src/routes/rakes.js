@@ -12,8 +12,8 @@ router.get('/', asyncHandler(async (req, res) => {
   res.json(rakes);
 }));
 
-// All roles (ADMIN / SUPERVISOR / TECHNICIAN) may add rakes
-router.post('/', asyncHandler(async (req, res) => {
+// Rake management is ADMIN-only; all roles can still GET the list
+router.post('/', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   const { rakeNumber, description, remarks } = req.body || {};
   if (!rakeNumber) throw new HttpError(400, 'rakeNumber is required.');
   const exists = await db.rake.findUnique({ where: { rakeNumber: String(rakeNumber).trim() } });
@@ -25,7 +25,7 @@ router.post('/', asyncHandler(async (req, res) => {
   res.status(201).json(rake);
 }));
 
-router.put('/:id', asyncHandler(async (req, res) => {
+router.put('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   const { rakeNumber, description, remarks, isActive } = req.body || {};
   const rake = await db.rake.update({
     where: { id: req.params.id },
@@ -41,7 +41,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
 }));
 
 // Hard delete — only allowed when the rake has no inspection sessions
-router.delete('/:id', asyncHandler(async (req, res) => {
+router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   const rake = await db.rake.findUnique({ where: { id: req.params.id }, include: { _count: { select: { sessions: true } } } });
   if (!rake) throw new HttpError(404, 'Rake not found.');
   if (rake._count.sessions > 0) {

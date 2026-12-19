@@ -161,6 +161,7 @@ model TemperatureReading {
   updatedAt        DateTime      @updatedAt
   status           ReadingStatus @default(PENDING)
   supervisorRemark String?
+  entryRemark      String?
   approvedById     String?
   approvedBy       User?         @relation("ReadingApprover", fields: [approvedById], references: [id])
   approvedAt       DateTime?

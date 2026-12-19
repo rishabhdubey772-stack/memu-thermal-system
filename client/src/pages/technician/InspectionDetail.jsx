@@ -15,7 +15,7 @@ export default function InspectionDetail() {
   async function load() {
     const r = await api.get(`/inspections/${id}`);
     setSession(r.data);
-    setEditRows(r.data.readings.map(rd => ({ pointId: rd.point.id, pointCode: rd.point.pointCode, temperature: rd.temperature, ambientTemperature: rd.ambientTemperature ?? '', readingId: rd.id, status: rd.status, remark: rd.supervisorRemark })));
+    setEditRows(r.data.readings.map(rd => ({ pointId: rd.point.id, pointCode: rd.point.pointCode, temperature: rd.temperature, ambientTemperature: rd.ambientTemperature ?? '', entryRemark: rd.entryRemark || '', readingId: rd.id, status: rd.status, remark: rd.supervisorRemark })));
   }
   useEffect(() => { load().catch(e => setError(apiError(e))); }, [id]);
 
@@ -29,7 +29,7 @@ export default function InspectionDetail() {
     setBusy(true); setError(''); setMsg('');
     try {
       await api.put(`/inspections/${id}`, {
-        readings: editRows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: r.ambientTemperature === '' ? null : Number(r.ambientTemperature), reason: r.status === 'CORRECTION_REQUIRED' ? 'Correction resubmission' : 'Draft edit' })),
+        readings: editRows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: r.ambientTemperature === '' ? null : Number(r.ambientTemperature), entryRemark: (r.entryRemark || '').trim() || null, reason: r.status === 'CORRECTION_REQUIRED' ? 'Correction resubmission' : 'Draft edit' })),
       });
       setMsg('Changes saved.');
       await load();
@@ -69,7 +69,7 @@ export default function InspectionDetail() {
       <div className="card overflow-x-auto mb-5">
         <table className="w-full">
           <thead><tr>
-            <th className="table-th">Point</th><th className="table-th">Max Temp (°C)</th><th className="table-th">Ambient (°C)</th><th className="table-th">ΔT (°C)</th><th className="table-th">Status</th><th className="table-th">Supervisor Remark</th><th className="table-th">Entry Time</th>
+            <th className="table-th">Point</th><th className="table-th">Max Temp (°C)</th><th className="table-th">Ambient (°C)</th><th className="table-th">ΔT (°C)</th><th className="table-th">Entry Remark</th><th className="table-th">Status</th><th className="table-th">Supervisor Remark</th><th className="table-th">Entry Time</th>
           </tr></thead>
           <tbody>
             {session.readings.map((rd, i) => (
@@ -93,9 +93,22 @@ export default function InspectionDetail() {
                     const a = editable ? editRows[i]?.ambientTemperature : rd.ambientTemperature;
                     const d = t !== '' && t != null && a !== '' && a != null ? Number((Number(t) - Number(a)).toFixed(1)) : null;
                     if (d == null) return '—';
-                    const alert = d > 25;
-                    return <span className={alert ? 'text-red-600' : 'text-emerald-600'}>{d} °C {alert && '⚠'}</span>;
+                    if (d > 25) return <span className="text-red-600">{d} °C ⚠ ALERT</span>;
+                    if (d === 25) return <span className="text-amber-600">{d} °C ⚠ WARNING</span>;
+                    return <span className="text-emerald-600">{d} °C</span>;
                   })()}
+                </td>
+                <td className="table-td">
+                  {editable ? (() => {
+                    const t = editRows[i]?.temperature, a = editRows[i]?.ambientTemperature;
+                    const d = t !== '' && t != null && a !== '' && a != null ? Number((Number(t) - Number(a)).toFixed(1)) : null;
+                    return d != null && d >= 25 ? (
+                      <input className="input !w-32 !py-1.5" value={editRows[i]?.entryRemark ?? ''} placeholder="Remark (required)"
+                        onChange={e => setEditRows(rows => rows.map((r, j) => j === i ? { ...r, entryRemark: e.target.value } : r))} />
+                    ) : <span className="text-xs text-slate-400">—</span>;
+                  })() : (
+                    rd.entryRemark ? <span className="text-xs text-amber-700">{rd.entryRemark}</span> : '—'
+                  )}
                 </td>
                 <td className="table-td"><StatusBadge status={rd.status} /></td>
                 <td className="table-td text-xs text-slate-600 max-w-[200px] truncate">{rd.supervisorRemark || '—'}</td>
