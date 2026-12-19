@@ -8,11 +8,13 @@ const NAV = {
     { to: '/technician', label: 'Dashboard', icon: '📊', end: true },
     { to: '/technician/new', label: 'New Inspection', icon: '📝' },
     { to: '/technician/inspections', label: 'My Inspections', icon: '📋' },
+    { to: '/technician/rakes', label: 'Rakes', icon: '🚂' },
   ],
   SUPERVISOR: [
     { to: '/supervisor', label: 'Dashboard', icon: '📊', end: true },
     { to: '/supervisor/inspections', label: 'Inspections', icon: '📋' },
     { to: '/supervisor/reports', label: 'Weekly Reports', icon: '📈' },
+    { to: '/supervisor/rakes', label: 'Rakes', icon: '🚂' },
   ],
   ADMIN: [
     { to: '/admin', label: 'Dashboard', icon: '📊', end: true },
@@ -22,6 +24,7 @@ const NAV = {
     { to: '/admin/reports', label: 'Reports', icon: '📈' },
     { to: '/admin/sync', label: 'Sheet Sync', icon: '🔄' },
     { to: '/admin/audit', label: 'Audit Log', icon: '🕵️' },
+    { to: '/admin/rakes', label: 'Rakes', icon: '🚂' },
   ],
 };
 
@@ -32,9 +35,37 @@ export default function Layout() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifs, setNotifs] = useState([]);
   const [unread, setUnread] = useState(0);
+  const [teamModal, setTeamModal] = useState(false);
+  const [teams, setTeams] = useState([]);
+  const [selTeamId, setSelTeamId] = useState('');
+  const [teamChoice, setTeamChoice] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem('memu_team_join')); } catch { return null; }
+  });
 
   const home = user?.role === 'TECHNICIAN' ? '/technician' : user?.role === 'SUPERVISOR' ? '/supervisor' : '/admin';
   const items = NAV[user?.role] || [];
+  const displayTeam = user?.role === 'TECHNICIAN' ? (teamChoice?.name || user?.team?.name) : user?.team?.name;
+
+  useEffect(() => {
+    if (user?.role !== 'TECHNICIAN') return;
+    const saved = (() => { try { return JSON.parse(sessionStorage.getItem('memu_team_join')); } catch { return null; } })();
+    if (saved) { setTeamChoice(saved); return; }
+    api.get('/teams').then(r => {
+      const active = r.data.filter(t => t.isActive !== false);
+      setTeams(active);
+      setSelTeamId(user.teamId || user.team?.id || active[0]?.id || '');
+      setTeamModal(true);
+    }).catch(() => {});
+  }, [user]);
+
+  function joinTeam() {
+    const t = teams.find(x => x.id === selTeamId);
+    if (!t) return;
+    const choice = { id: t.id, name: t.name };
+    sessionStorage.setItem('memu_team_join', JSON.stringify(choice));
+    setTeamChoice(choice);
+    setTeamModal(false);
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -63,8 +94,8 @@ export default function Layout() {
       {/* Sidebar (desktop) */}
       <aside className="hidden md:flex flex-col w-60 bg-brand-900 text-white flex-shrink-0">
         <div className="px-5 py-5 border-b border-white/10">
-          <div className="text-lg font-bold leading-tight">MEMU Thermal</div>
-          <div className="text-xs text-brand-100">Scanning Management</div>
+          <div className="text-lg font-bold leading-tight">Train Set Depot C.B. Ganj</div>
+          <div className="text-xs text-brand-100">MEMU/DEMU Thermal Scanning</div>
         </div>
         <nav className="flex-1 py-3">
           {items.map(item => (
@@ -92,7 +123,8 @@ export default function Layout() {
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
           <aside className="absolute left-0 top-0 bottom-0 w-64 bg-brand-900 text-white">
-            <div className="px-5 py-5 border-b border-white/10 font-bold">MEMU Thermal</div>
+            <div className="px-5 py-5 border-b border-white/10 font-bold">Train Set Depot C.B. Ganj</div>
+            <div className="px-5 pb-2 text-[11px] text-brand-200">MEMU/DEMU Thermal Scanning</div>
             <nav className="py-3">
               {items.map(item => (
                 <NavLink key={item.to} to={item.to} end={item.end}
@@ -113,7 +145,10 @@ export default function Layout() {
           <div className="flex-1">
             <div className="font-semibold text-ink-900">{user?.name}</div>
             <div className="text-xs text-slate-500">
-              {user?.role}{user?.team ? ` • ${user.team.name}` : ''}
+              {user?.role}{displayTeam ? ` • ${displayTeam}` : ''}
+              {user?.role === 'TECHNICIAN' && teamChoice && (
+                <button className="ml-2 text-brand-600 font-semibold" onClick={() => { api.get('/teams').then(r => { setTeams(r.data.filter(t => t.isActive !== false)); setSelTeamId(teamChoice.id); setTeamModal(true); }); }}>switch team</button>
+              )}
             </div>
           </div>
           <div className="relative">
@@ -145,6 +180,21 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Technician team-join popup */}
+      {teamModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="card w-full max-w-md p-6">
+            <h2 className="text-xl font-bold text-ink-900 mb-1">Join a Team</h2>
+            <p className="text-sm text-slate-500 mb-4">Select which team you will work with for this session. Inspections you create will be recorded under this team.</p>
+            <label className="label">Team</label>
+            <select className="input mb-4" value={selTeamId} onChange={e => setSelTeamId(e.target.value)}>
+              {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <button className="btn-primary w-full" onClick={joinTeam} disabled={!selTeamId}>Join Team</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

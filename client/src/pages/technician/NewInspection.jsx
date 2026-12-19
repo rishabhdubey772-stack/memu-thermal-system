@@ -49,6 +49,7 @@ export default function NewInspection() {
       const res = await api.post('/inspections', {
         rakeId,
         inspectionDate,
+        teamId: joinedTeam?.id || undefined,
         readings: rows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: Number(r.ambientTemperature) })),
       });
       if (submit) {
@@ -65,10 +66,13 @@ export default function NewInspection() {
     }
   }
 
+  const joinedTeam = (() => { try { return JSON.parse(sessionStorage.getItem('memu_team_join')); } catch { return null; } })();
+  const displayTeam = joinedTeam?.name || user?.team?.name;
+
   return (
     <div className="max-w-3xl mx-auto">
       <h1 className="text-2xl font-bold text-ink-900 mb-1">New Inspection</h1>
-      <p className="text-sm text-slate-500 mb-6">Team: <b>{user?.team?.name}</b> • Technician: <b>{user?.name}</b></p>
+      <p className="text-sm text-slate-500 mb-6">Team: <b>{displayTeam}</b> • Technician: <b>{user?.name}</b></p>
 
       {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">{error}</div>}
       {saved && <div className="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm px-4 py-3">

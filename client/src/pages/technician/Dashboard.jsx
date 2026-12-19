@@ -27,7 +27,7 @@ export default function TechnicianDashboard() {
     <div>
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-ink-900">Welcome, {user?.name}</h1>
-        <p className="text-sm text-slate-500">Assigned team: <b>{user?.team?.name || 'Unassigned'}</b></p>
+        <p className="text-sm text-slate-500">Team: <b>{(() => { try { return JSON.parse(sessionStorage.getItem('memu_team_join'))?.name || user?.team?.name || 'Unassigned'; } catch { return user?.team?.name || 'Unassigned'; } })()}</b></p>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">

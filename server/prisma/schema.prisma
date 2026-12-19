@@ -91,6 +91,7 @@ model Rake {
   id          String   @id @default(uuid())
   rakeNumber  String   @unique
   description String?
+  remarks     String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
 

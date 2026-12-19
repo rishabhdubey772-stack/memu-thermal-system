@@ -17,6 +17,7 @@ import AdminRecipients from './pages/admin/Recipients';
 import AdminReports from './pages/admin/Reports';
 import AdminSync from './pages/admin/Sync';
 import AdminAudit from './pages/admin/Audit';
+import Rakes from './pages/Rakes';
 
 function RequireRole({ roles, children }) {
   const { user, loading } = useAuth();
@@ -43,10 +44,12 @@ export default function App() {
         <Route path="/technician/new" element={<RequireRole roles={['TECHNICIAN']}><NewInspection /></RequireRole>} />
         <Route path="/technician/inspections" element={<RequireRole roles={['TECHNICIAN']}><MyInspections /></RequireRole>} />
         <Route path="/technician/inspections/:id" element={<RequireRole roles={['TECHNICIAN']}><InspectionDetail /></RequireRole>} />
+        <Route path="/technician/rakes" element={<RequireRole roles={['TECHNICIAN']}><Rakes /></RequireRole>} />
         <Route path="/supervisor" element={<RequireRole roles={['SUPERVISOR', 'ADMIN']}><SupervisorDashboard /></RequireRole>} />
         <Route path="/supervisor/inspections" element={<RequireRole roles={['SUPERVISOR', 'ADMIN']}><SupervisorInspections /></RequireRole>} />
         <Route path="/supervisor/inspections/:id" element={<RequireRole roles={['SUPERVISOR', 'ADMIN']}><SupervisorInspectionDetail /></RequireRole>} />
         <Route path="/supervisor/reports" element={<RequireRole roles={['SUPERVISOR', 'ADMIN']}><SupervisorReports /></RequireRole>} />
+        <Route path="/supervisor/rakes" element={<RequireRole roles={['SUPERVISOR', 'ADMIN']}><Rakes /></RequireRole>} />
         <Route path="/admin" element={<RequireRole roles={['ADMIN']}><AdminDashboard /></RequireRole>} />
         <Route path="/admin/users" element={<RequireRole roles={['ADMIN']}><AdminUsers /></RequireRole>} />
         <Route path="/admin/masters" element={<RequireRole roles={['ADMIN']}><AdminMasters /></RequireRole>} />
@@ -54,6 +57,7 @@ export default function App() {
         <Route path="/admin/reports" element={<RequireRole roles={['ADMIN']}><AdminReports /></RequireRole>} />
         <Route path="/admin/sync" element={<RequireRole roles={['ADMIN']}><AdminSync /></RequireRole>} />
         <Route path="/admin/audit" element={<RequireRole roles={['ADMIN']}><AdminAudit /></RequireRole>} />
+        <Route path="/admin/rakes" element={<RequireRole roles={['ADMIN']}><Rakes /></RequireRole>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

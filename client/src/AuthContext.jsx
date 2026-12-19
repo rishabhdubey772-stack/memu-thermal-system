@@ -36,6 +36,7 @@ export function AuthProvider({ children }) {
   function logout() {
     localStorage.removeItem('memu_token');
     localStorage.removeItem('memu_user');
+    sessionStorage.removeItem('memu_team_join');
     setUser(null);
     window.location.href = '/login';
   }

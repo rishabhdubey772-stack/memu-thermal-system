@@ -28,8 +28,8 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-900 via-brand-800 to-slate-900 p-4">
       <div className="w-full max-w-md">
         <div className="text-center text-white mb-8">
-          <div className="text-3xl font-bold">MEMU Thermal</div>
-          <div className="text-brand-200 mt-1">Scanning Management System</div>
+          <div className="text-2xl font-bold leading-tight">Train Set Depot C.B. Ganj</div>
+          <div className="text-brand-200 mt-1 text-lg">MEMU/DEMU Thermal Scanning</div>
         </div>
         <form onSubmit={submit} className="card p-6 md:p-8">
           <h1 className="text-xl font-bold text-ink-900 mb-1">Sign in</h1>

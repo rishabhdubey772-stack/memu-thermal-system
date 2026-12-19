@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import api, { apiError } from '../../api';
+import RakeManager from '../../components/RakeManager';
 
 export default function AdminMasters() {
   const [tab, setTab] = useState('rakes');
-  const [rakes, setRakes] = useState([]);
   const [points, setPoints] = useState([]);
   const [teams, setTeams] = useState([]);
   const [form, setForm] = useState({});
@@ -11,16 +11,11 @@ export default function AdminMasters() {
   const [msg, setMsg] = useState('');
 
   async function load() {
-    const [r, p, t] = await Promise.all([api.get('/rakes'), api.get('/points'), api.get('/teams')]);
-    setRakes(r.data); setPoints(p.data); setTeams(t.data);
+    const [p, t] = await Promise.all([api.get('/points'), api.get('/teams')]);
+    setPoints(p.data); setTeams(t.data);
   }
   useEffect(() => { load().catch(() => {}); }, []);
 
-  async function addRake(e) {
-    e.preventDefault(); setError(''); setMsg('');
-    try { await api.post('/rakes', { rakeNumber: form.rakeNumber, description: form.description }); setMsg('Rake added.'); setForm({}); await load(); }
-    catch (err) { setError(apiError(err)); }
-  }
   async function addPoint(e) {
     e.preventDefault(); setError(''); setMsg('');
     try { await api.post('/points', { pointCode: form.pointCode, description: form.description, teamId: form.teamId || null }); setMsg('Point added.'); setForm({}); await load(); }
@@ -30,9 +25,6 @@ export default function AdminMasters() {
     e.preventDefault(); setError(''); setMsg('');
     try { await api.post('/teams', { name: form.name, code: form.code }); setMsg('Team added.'); setForm({}); await load(); }
     catch (err) { setError(apiError(err)); }
-  }
-  async function toggleRake(r) {
-    await api.put(`/rakes/${r.id}`, { isActive: !r.isActive }); await load();
   }
   async function togglePoint(p) {
     await api.put(`/points/${p.id}`, { isActive: !p.isActive }); await load();
@@ -50,28 +42,7 @@ export default function AdminMasters() {
         ))}
       </div>
 
-      {tab === 'rakes' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <form onSubmit={addRake} className="card p-5 h-fit">
-            <h3 className="font-bold mb-3">Add Rake</h3>
-            <label className="label">Rake Number</label>
-            <input className="input mb-3" required value={form.rakeNumber || ''} onChange={e => setForm({ ...form, rakeNumber: e.target.value })} placeholder="RAKE-011" />
-            <label className="label">Description</label>
-            <input className="input mb-3" value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} />
-            <button className="btn-primary w-full">Add</button>
-          </form>
-          <div className="card lg:col-span-2 overflow-x-auto">
-            <table className="w-full">
-              <thead><tr><th className="table-th">Rake Number</th><th className="table-th">Description</th><th className="table-th">Active</th><th className="table-th"></th></tr></thead>
-              <tbody>{rakes.map(r => (
-                <tr key={r.id}><td className="table-td font-medium">{r.rakeNumber}</td><td className="table-td">{r.description || '—'}</td>
-                  <td className="table-td">{r.isActive ? 'Yes' : 'No'}</td>
-                  <td className="table-td"><button className="text-brand-600 text-sm font-semibold" onClick={() => toggleRake(r)}>{r.isActive ? 'Deactivate' : 'Activate'}</button></td></tr>
-              ))}</tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {tab === 'rakes' && <RakeManager />}
 
       {tab === 'points' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

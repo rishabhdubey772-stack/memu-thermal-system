@@ -98,12 +98,20 @@ router.get('/:id', asyncHandler(async (req, res) => {
 
 // ---------- CREATE (draft with readings) ----------
 router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
-  const { rakeId, inspectionDate, readings } = req.body || {};
+  const { rakeId, inspectionDate, readings, teamId: requestedTeamId } = req.body || {};
   if (!rakeId) throw new HttpError(400, 'rakeId is required.');
   if (!Array.isArray(readings) || readings.length === 0) throw new HttpError(400, 'At least one reading is required.');
 
   const technician = await db.user.findUnique({ where: { id: req.user.id }, include: { team: true } });
-  if (!technician.teamId) throw new HttpError(400, 'Technician is not assigned to a team.');
+
+  // Technician may join any active team for this inspection (chosen at login popup)
+  let teamId = technician.teamId;
+  if (requestedTeamId) {
+    const team = await db.team.findUnique({ where: { id: requestedTeamId } });
+    if (!team) throw new HttpError(400, 'Invalid team selection.');
+    teamId = team.id;
+  }
+  if (!teamId) throw new HttpError(400, 'Technician is not assigned to a team.');
 
   const rake = await db.rake.findUnique({ where: { id: rakeId } });
   if (!rake || !rake.isActive) throw new HttpError(400, 'Invalid rake.');
@@ -135,7 +143,7 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
       data: {
         sessionCode,
         rakeId,
-        teamId: technician.teamId,
+        teamId,
         technicianId: technician.id,
         inspectionDate: date,
         status: 'DRAFT',
