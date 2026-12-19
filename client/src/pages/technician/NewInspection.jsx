@@ -15,9 +15,11 @@ export default function NewInspection() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(null);
 
+  const joinedTeam = (() => { try { return JSON.parse(sessionStorage.getItem('memu_team_join')); } catch { return null; } })();
+
   useEffect(() => {
     api.get('/rakes').then(r => setRakes(r.data.filter(x => x.isActive))).catch(() => {});
-    api.get('/points').then(r => setPoints(r.data)).catch(() => {});
+    api.get(`/points${joinedTeam ? `?teamId=${joinedTeam.id}` : ''}`).then(r => setPoints(r.data)).catch(() => {});
   }, []);
 
   const usedPoints = useMemo(() => new Set(rows.map(r => r.pointId).filter(Boolean)), [rows]);
@@ -64,7 +66,6 @@ export default function NewInspection() {
     }
   }
 
-  const joinedTeam = (() => { try { return JSON.parse(sessionStorage.getItem('memu_team_join')); } catch { return null; } })();
   const displayTeam = joinedTeam?.name || user?.team?.name;
 
   return (

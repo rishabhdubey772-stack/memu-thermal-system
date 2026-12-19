@@ -29,6 +29,12 @@ export default function AdminMasters() {
   async function togglePoint(p) {
     await api.put(`/points/${p.id}`, { isActive: !p.isActive }); await load();
   }
+  async function deletePoint(p) {
+    if (!window.confirm(`Delete inspection point "${p.pointCode}"? This cannot be undone.`)) return;
+    setError(''); setMsg('');
+    try { await api.delete(`/points/${p.id}`); setMsg('Point deleted.'); await load(); }
+    catch (err) { setError(apiError(err)); }
+  }
 
   return (
     <div>
@@ -61,11 +67,12 @@ export default function AdminMasters() {
           </form>
           <div className="card lg:col-span-2 overflow-x-auto">
             <table className="w-full">
-              <thead><tr><th className="table-th">Point Code</th><th className="table-th">Team</th><th className="table-th">Description</th><th className="table-th">Active</th><th className="table-th"></th></tr></thead>
+              <thead><tr><th className="table-th">Point Code</th><th className="table-th">Team</th><th className="table-th">Description</th><th className="table-th">Active</th><th className="table-th"></th><th className="table-th"></th></tr></thead>
               <tbody>{points.map(p => (
                 <tr key={p.id}><td className="table-td font-medium">{p.pointCode}</td><td className="table-td">{p.team?.name || 'All'}</td><td className="table-td">{p.description || '—'}</td>
                   <td className="table-td">{p.isActive ? 'Yes' : 'No'}</td>
-                  <td className="table-td"><button className="text-brand-600 text-sm font-semibold" onClick={() => togglePoint(p)}>{p.isActive ? 'Deactivate' : 'Activate'}</button></td></tr>
+                  <td className="table-td"><button className="text-brand-600 text-sm font-semibold" onClick={() => togglePoint(p)}>{p.isActive ? 'Deactivate' : 'Activate'}</button></td>
+                  <td className="table-td"><button className="text-red-600 text-sm font-semibold" onClick={() => deletePoint(p)}>Delete</button></td></tr>
               ))}</tbody>
             </table>
           </div>

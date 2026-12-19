@@ -5,27 +5,26 @@ const ROLES = ['TECHNICIAN', 'SUPERVISOR', 'ADMIN'];
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
-  const [teams, setTeams] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'TECHNICIAN', teamId: '', isActive: true });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'TECHNICIAN', isActive: true });
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
 
   async function load() {
-    const [u, t] = await Promise.all([api.get('/users'), api.get('/teams')]);
-    setUsers(u.data); setTeams(t.data);
+    const u = await api.get('/users');
+    setUsers(u.data);
   }
   useEffect(() => { load().catch(() => {}); }, []);
 
   function openCreate() {
     setEditing(null);
-    setForm({ name: '', email: '', password: '', role: 'TECHNICIAN', teamId: teams[0]?.id || '', isActive: true });
+    setForm({ name: '', email: '', password: '', role: 'TECHNICIAN', isActive: true });
     setShowForm(true); setError('');
   }
   function openEdit(u) {
     setEditing(u.id);
-    setForm({ name: u.name, email: u.email, password: '', role: u.role, teamId: u.teamId || '', isActive: u.isActive });
+    setForm({ name: u.name, email: u.email, password: '', role: u.role, isActive: u.isActive });
     setShowForm(true); setError('');
   }
 
@@ -34,12 +33,12 @@ export default function AdminUsers() {
     setError(''); setMsg('');
     try {
       if (editing) {
-        const payload = { name: form.name, email: form.email, role: form.role, teamId: form.role === 'TECHNICIAN' ? form.teamId : null, isActive: form.isActive };
+        const payload = { name: form.name, email: form.email, role: form.role, isActive: form.isActive };
         if (form.password) payload.password = form.password;
         await api.put(`/users/${editing}`, payload);
         setMsg('User updated.');
       } else {
-        await api.post('/users', { ...form, teamId: form.role === 'TECHNICIAN' ? form.teamId : null });
+        await api.post('/users', form);
         setMsg('User created.');
       }
       setShowForm(false);
@@ -68,13 +67,6 @@ export default function AdminUsers() {
                 {ROLES.map(r => <option key={r}>{r}</option>)}
               </select>
             </div>
-            {form.role === 'TECHNICIAN' && (
-              <div><label className="label">Team</label>
-                <select className="input" required value={form.teamId} onChange={e => setForm({ ...form, teamId: e.target.value })}>
-                  {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </div>
-            )}
             {editing && (
               <label className="flex items-center gap-2 text-sm self-end pb-2">
                 <input type="checkbox" checked={form.isActive} onChange={e => setForm({ ...form, isActive: e.target.checked })} /> Active
@@ -90,14 +82,13 @@ export default function AdminUsers() {
 
       <div className="card overflow-x-auto">
         <table className="w-full">
-          <thead><tr><th className="table-th">Name</th><th className="table-th">Email</th><th className="table-th">Role</th><th className="table-th">Team</th><th className="table-th">Active</th><th className="table-th"></th></tr></thead>
+          <thead><tr><th className="table-th">Name</th><th className="table-th">Email</th><th className="table-th">Role</th><th className="table-th">Active</th><th className="table-th"></th></tr></thead>
           <tbody>
             {users.map(u => (
               <tr key={u.id} className="hover:bg-slate-50">
                 <td className="table-td font-medium">{u.name}</td>
                 <td className="table-td">{u.email}</td>
                 <td className="table-td"><span className="badge bg-brand-100 text-brand-700">{u.role}</span></td>
-                <td className="table-td">{u.team?.name || '—'}</td>
                 <td className="table-td">{u.isActive ? 'Yes' : 'No'}</td>
                 <td className="table-td"><button className="text-brand-600 text-sm font-semibold" onClick={() => openEdit(u)}>Edit</button></td>
               </tr>

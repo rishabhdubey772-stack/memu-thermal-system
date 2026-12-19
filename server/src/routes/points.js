@@ -8,9 +8,11 @@ const router = express.Router();
 router.use(authenticate);
 
 router.get('/', asyncHandler(async (req, res) => {
-  // Technicians only see points for their team (or unassigned/global points)
+  // Technicians see points for their joined team (or unassigned/global points);
+  // ?teamId= lets them use the team chosen in the login popup
+  const teamId = req.user.role === 'TECHNICIAN' ? (req.query.teamId || req.user.teamId) : null;
   const where = req.user.role === 'TECHNICIAN'
-    ? { isActive: true, OR: [{ teamId: req.user.teamId }, { teamId: null }] }
+    ? { isActive: true, OR: [{ teamId: teamId || null }, { teamId: null }] }
     : { isActive: true };
   const points = await db.inspectionPoint.findMany({
     where,
@@ -47,6 +49,18 @@ router.put('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   });
   await writeAudit(req.user.id, 'POINT_UPDATED', 'InspectionPoint', point.id, req.body, req);
   res.json(point);
+}));
+
+// Hard delete — only allowed when the point has no readings
+router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
+  const point = await db.inspectionPoint.findUnique({ where: { id: req.params.id }, include: { _count: { select: { readings: true } } } });
+  if (!point) throw new HttpError(404, 'Point not found.');
+  if (point._count.readings > 0) {
+    throw new HttpError(409, `Cannot delete point ${point.pointCode}: it has ${point._count.readings} reading(s). Deactivate it instead.`);
+  }
+  await db.inspectionPoint.delete({ where: { id: point.id } });
+  await writeAudit(req.user.id, 'POINT_DELETED', 'InspectionPoint', point.id, { pointCode: point.pointCode }, req);
+  res.json({ message: 'Point deleted.' });
 }));
 
 module.exports = router;

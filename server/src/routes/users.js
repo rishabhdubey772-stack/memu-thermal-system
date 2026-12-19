@@ -22,7 +22,7 @@ router.post('/', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   const { name, email, password, role, teamId } = req.body || {};
   if (!name || !email || !password || !role) throw new HttpError(400, 'name, email, password and role are required.');
   if (!VALID_ROLES.includes(role)) throw new HttpError(400, 'Invalid role.');
-  if (role === 'TECHNICIAN' && !teamId) throw new HttpError(400, 'Technicians must be assigned to a team.');
+  // Team is optional here — technicians pick their team via the login popup
 
   const exists = await db.user.findUnique({ where: { email: email.trim().toLowerCase() } });
   if (exists) throw new HttpError(409, 'A user with this email already exists.');
