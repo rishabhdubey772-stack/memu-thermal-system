@@ -49,6 +49,17 @@ router.post('/generate', requireRole('SUPERVISOR', 'ADMIN'), asyncHandler(async 
 router.get('/:id/download/:kind', requireRole('SUPERVISOR', 'ADMIN'), asyncHandler(async (req, res) => {
   const report = await db.weeklyReport.findUnique({ where: { id: req.params.id } });
   if (!report) throw new HttpError(404, 'Report not found.');
+  // Prefer DB-stored bytes (survives redeploys); fall back to disk for old reports
+  const data = req.params.kind === 'pdf' ? report.pdfData : req.params.kind === 'excel' ? report.excelData : null;
+  if (data && data.length) {
+    const mime = req.params.kind === 'pdf'
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const ext = req.params.kind === 'pdf' ? 'pdf' : 'xlsx';
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Disposition', `attachment; filename="${report.reportCode}.${ext}"`);
+    return res.send(Buffer.from(data));
+  }
   const filePath = req.params.kind === 'pdf' ? report.pdfPath : req.params.kind === 'excel' ? report.excelPath : null;
   if (!filePath) throw new HttpError(404, 'File not available for this report.');
   const fs = require('fs');

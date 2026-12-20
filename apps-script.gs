@@ -22,6 +22,31 @@ const HEADERS = [
 
 const SHEET_ID = '1fgptHIgrH21d524qX3esslx34nxFbIe8YFQbe26Jbu0';
 
+// Shared secret — must match REPORT_EMAIL_SECRET in the server .env.
+// Prevents strangers from using this webhook to send email / write rows.
+const REPORT_EMAIL_SECRET = 'e3sc54rl9awijz0mqxogd71p8hbk6ntf';
+
+function jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Sends a report email via MailApp (Gmail of the account that deployed this
+// script). Attachments arrive as base64 in the POST body.
+function sendReportEmail(body) {
+  const attachments = (body.attachments || []).map(a =>
+    Utilities.newBlob(Utilities.base64Decode(a.base64), a.contentType || 'application/octet-stream', a.filename)
+  );
+  MailApp.sendEmail({
+    to: body.to,
+    subject: body.subject,
+    htmlBody: body.html || body.text || '',
+    attachments: attachments,
+  });
+  return jsonOut({ ok: true, via: 'mailapp', messageId: 'mailapp-' + Date.now() });
+}
+
 function styleHeader(sh) {
   sh.getRange(1, 1, 1, HEADERS.length)
     .setValues([HEADERS])
@@ -49,6 +74,9 @@ function getSheet() {
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
+    // Shared-secret check — rejects requests that don't carry REPORT_EMAIL_SECRET.
+    if (body.secret !== REPORT_EMAIL_SECRET) return jsonOut({ ok: false, error: 'bad-secret' });
+    if (body.action === 'email') return sendReportEmail(body);
     const sh = getSheet();
     const lastRow = sh.getLastRow();
 
@@ -78,9 +106,7 @@ function doPost(e) {
       .createTextOutput(JSON.stringify({ ok: true, row: targetRow }))
       .setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
-    return ContentService
-      .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
-      .setMimeType(ContentService.MimeType.JSON);
+    return jsonOut({ ok: false, error: String(err) });
   }
 }
 

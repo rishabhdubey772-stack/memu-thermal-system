@@ -107,7 +107,7 @@ async function syncViaAppsScript(reading) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ readingCode: reading.readingCode, headers: HEADERS.slice(1), row }),
+    body: JSON.stringify({ readingCode: reading.readingCode, headers: HEADERS.slice(1), row, secret: process.env.REPORT_EMAIL_SECRET || '' }),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`Apps Script webhook HTTP ${res.status}: ${text.slice(0, 200)}`);

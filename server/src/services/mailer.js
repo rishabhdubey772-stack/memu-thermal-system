@@ -24,6 +24,9 @@ function getTransporter() {
     port: Number(process.env.SMTP_PORT || 587),
     secure: process.env.SMTP_SECURE === 'true',
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
   });
   return transporter;
 }
@@ -49,7 +52,11 @@ async function getGmailClient() {
 }
 
 function emailConfigured() {
-  return Boolean(getTransporter() || (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN));
+  return Boolean(
+    getTransporter() ||
+    process.env.GOOGLE_APPS_SCRIPT_URL ||
+    (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN)
+  );
 }
 
 function buildHtmlBody(report, data) {
@@ -151,11 +158,65 @@ async function sendViaGmailApi(to, subject, html, attachments) {
   return res.data.id;
 }
 
-async function sendOneEmail(recipient, subject, html, attachments) {
-  // Prefer Gmail API, fall back to SMTP
-  const gmail = await getGmailClient();
-  if (gmail) return sendViaGmailApi(recipient, subject, html, attachments);
-  return sendViaSmtp(recipient, subject, html, attachments);
+// Sends through the Google Apps Script webhook (MailApp) — plain HTTPS, so it
+// works on hosts that block outbound SMTP ports (e.g. Railway).
+async function sendViaAppsScript(to, subject, html, attachments) {
+  const url = process.env.GOOGLE_APPS_SCRIPT_URL;
+  if (!url) throw new Error('Apps Script webhook not configured.');
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'email',
+      secret: process.env.REPORT_EMAIL_SECRET || '',
+      to,
+      subject,
+      html,
+      attachments: attachments.map(a => ({
+        filename: a.filename,
+        contentType: a.filename.endsWith('.pdf')
+          ? 'application/pdf'
+          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        base64: a.content.toString('base64'),
+      })),
+    }),
+  });
+  const text = await res.text();
+  let parsed = {};
+  try { parsed = JSON.parse(text); } catch { /* google may wrap in <pre> */ }
+  const m = text.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i);
+  if (m) { try { parsed = JSON.parse(m[1]); } catch { /* ignore */ } }
+  if (parsed && parsed.ok === false) throw new Error(parsed.error || 'Apps Script email failed');
+  // Require the email handler's marker — an older script version would treat
+  // this as a sheet-sync POST and return {ok:true,row:N} without sending mail.
+  if (!res.ok || !(parsed && parsed.ok && parsed.via === 'mailapp')) {
+    throw new Error(`Apps Script email not available (HTTP ${res.status}). Update the deployed script.`);
+  }
+  return parsed.messageId || 'appscript-accepted';
+}
+
+// Ordered list of usable providers. EMAIL_PROVIDER env can pin one:
+//   gmail | appscript | smtp | auto (default: gmail → appscript → smtp)
+async function emailProviders() {
+  const all = { gmail: await getGmailClient(), appscript: Boolean(process.env.GOOGLE_APPS_SCRIPT_URL), smtp: Boolean(getTransporter()) };
+  const pinned = (process.env.EMAIL_PROVIDER || 'auto').toLowerCase();
+  if (all[pinned]) return [pinned];
+  return ['gmail', 'appscript', 'smtp'].filter(k => all[k]);
+}
+
+async function sendOneEmail(to, subject, html, attachments) {
+  let lastErr = null;
+  for (const provider of await emailProviders()) {
+    try {
+      if (provider === 'gmail') return await sendViaGmailApi(to, subject, html, attachments);
+      if (provider === 'appscript') return await sendViaAppsScript(to, subject, html, attachments);
+      return await sendViaSmtp(to, subject, html, attachments);
+    } catch (e) {
+      lastErr = e;
+      console.error(`[mailer] ${provider} failed for ${to}:`, e.message);
+    }
+  }
+  throw lastErr || new Error('No email provider configured.');
 }
 
 async function sendReportEmail(reportId, { force = false } = {}) {
@@ -190,22 +251,17 @@ async function sendReportEmail(reportId, { force = false } = {}) {
   const html = buildHtmlBody(report, data);
   const subject = emailSubject(report);
 
-  const attachments = [];
-  if (report.pdfPath && fs.existsSync(path.join(__dirname, '..', '..', report.pdfPath))) {
-    attachments.push({
-      filename: 'Weekly_Report.pdf',
-      path: path.join(__dirname, '..', '..', report.pdfPath),
-    });
-  }
-  if (report.excelPath && fs.existsSync(path.join(__dirname, '..', '..', report.excelPath))) {
-    attachments.push({
-      filename: 'Weekly_Data.xlsx',
-      path: path.join(__dirname, '..', '..', report.excelPath),
-    });
-  }
-
-  // nodemailer accepts {path}; gmail api path needs content — normalize to content buffers
-  const normalized = attachments.map(a => ({ filename: a.filename, content: fs.readFileSync(a.path) }));
+  // Prefer DB-stored bytes; fall back to files on disk for older reports
+  const readAttachment = (data, relPath, filename, contentType) => {
+    if (data && data.length) return { filename, content: Buffer.from(data) };
+    const p = relPath ? path.join(__dirname, '..', '..', relPath) : null;
+    if (p && fs.existsSync(p)) return { filename, content: fs.readFileSync(p) };
+    return null;
+  };
+  const attachments = [
+    readAttachment(report.pdfData, report.pdfPath, 'Weekly_Report.pdf'),
+    readAttachment(report.excelData, report.excelPath, 'Weekly_Data.xlsx'),
+  ].filter(Boolean);
 
   let sent = 0, failed = 0;
   for (const t of targets) {
@@ -213,11 +269,7 @@ async function sendReportEmail(reportId, { force = false } = {}) {
     let lastErr = null, delivered = false, messageId = null;
     for (let attempt = 1; attempt <= maxRetries && !delivered; attempt++) {
       try {
-        // sendOneEmail expects nodemailer-style attachments for SMTP; adapt per transport
-        const gmail = await getGmailClient();
-        messageId = gmail
-          ? await sendViaGmailApi(t.email, subject, html, normalized)
-          : await sendViaSmtp(t.email, subject, html, normalized);
+        messageId = await sendOneEmail(t.email, subject, html, attachments);
         delivered = true;
       } catch (e) {
         lastErr = e.message;

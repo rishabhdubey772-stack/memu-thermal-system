@@ -481,12 +481,20 @@ async function generateReport({ periodStart, periodEnd, reportType = 'CUSTOM', g
   try {
     const pdf = await generatePdf(data, reportCode);
     const excel = await generateExcel(data, reportCode);
+    // Store file bytes in the DB as well — hosting filesystems are ephemeral,
+    // so downloads/emails must not depend on the local reports/ directory.
+    const [pdfData, excelData] = await Promise.all([
+      fs.promises.readFile(pdf.filePath),
+      fs.promises.readFile(excel.filePath),
+    ]);
     await db.weeklyReport.update({
       where: { id: report.id },
-      data: { pdfPath: pdf.filePath, excelPath: excel.filePath },
+      data: { pdfPath: pdf.filePath, excelPath: excel.filePath, pdfData, excelData },
     });
     report.pdfPath = pdf.filePath;
     report.excelPath = excel.filePath;
+    report.pdfData = pdfData;
+    report.excelData = excelData;
   } catch (e) {
     console.error('[report] file generation failed:', e);
     await db.weeklyReport.update({ where: { id: report.id }, data: { status: 'FAILED' } });

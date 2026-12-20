@@ -293,6 +293,8 @@ model WeeklyReport {
   totalRakes      Int          @default(0)
   pdfPath         String?
   excelPath       String?
+  pdfData         Bytes?
+  excelData       Bytes?
   status          ReportStatus @default(GENERATED)
   emailSentAt     DateTime?
   retryCount      Int          @default(0)
