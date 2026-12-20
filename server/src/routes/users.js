@@ -63,6 +63,23 @@ router.put('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   res.json(safe);
 }));
 
+// Hard delete — blocked for your own account and for users with inspection data
+router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
+  const existing = await db.user.findUnique({
+    where: { id: req.params.id },
+    include: { _count: { select: { sessions: true, readings: true, revisions: true, correctionRequests: true, approvals: true, submissionHistory: true } } },
+  });
+  if (!existing) throw new HttpError(404, 'User not found.');
+  if (existing.id === req.user.id) throw new HttpError(400, 'You cannot delete your own account.');
+  const total = Object.values(existing._count).reduce((a, b) => a + b, 0);
+  if (total > 0) {
+    throw new HttpError(409, `Cannot delete ${existing.name}: they have inspection records. Deactivate the account instead.`);
+  }
+  await db.user.delete({ where: { id: existing.id } });
+  await writeAudit(req.user.id, 'USER_DELETED', 'User', existing.id, { email: existing.email }, req);
+  res.json({ message: 'User deleted.' });
+}));
+
 // Technicians view their own profile / team
 router.get('/me/profile', asyncHandler(async (req, res) => {
   const user = await db.user.findUnique({ where: { id: req.user.id }, include: { team: true } });

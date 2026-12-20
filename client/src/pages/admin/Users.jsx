@@ -46,6 +46,13 @@ export default function AdminUsers() {
     } catch (err) { setError(apiError(err)); }
   }
 
+  async function remove(u) {
+    if (!window.confirm(`Delete user "${u.name}" (${u.email})? This cannot be undone.`)) return;
+    setError(''); setMsg('');
+    try { await api.delete(`/users/${u.id}`); setMsg('User deleted.'); await load(); }
+    catch (err) { setError(apiError(err)); }
+  }
+
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
@@ -90,7 +97,10 @@ export default function AdminUsers() {
                 <td className="table-td">{u.email}</td>
                 <td className="table-td"><span className="badge bg-brand-100 text-brand-700">{u.role}</span></td>
                 <td className="table-td">{u.isActive ? 'Yes' : 'No'}</td>
-                <td className="table-td"><button className="text-brand-600 text-sm font-semibold" onClick={() => openEdit(u)}>Edit</button></td>
+                <td className="table-td whitespace-nowrap">
+                  <button className="text-brand-600 text-sm font-semibold mr-3" onClick={() => openEdit(u)}>Edit</button>
+                  <button className="text-red-600 text-sm font-semibold" onClick={() => remove(u)}>Delete</button>
+                </td>
               </tr>
             ))}
           </tbody>
