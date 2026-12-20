@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../../api';
+import api, { apiError } from '../../api';
 import { StatusBadge } from '../../components/StatusBadge';
 
 const STATUSES = ['', 'DRAFT', 'SUBMITTED', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED', 'FINAL_APPROVED', 'LOCKED'];
@@ -11,6 +11,8 @@ export default function SupervisorInspections() {
   const [technicians, setTechnicians] = useState([]);
   const [data, setData] = useState({ sessions: [], total: 0 });
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => { api.get('/teams').then(r => setTeams(r.data)).catch(() => {}); }, []);
   useEffect(() => {
@@ -26,9 +28,34 @@ export default function SupervisorInspections() {
   const pages = Math.ceil(data.total / 20);
   const set = k => e => { setFilters(f => ({ ...f, [k]: e.target.value })); setPage(1); };
 
+  async function downloadExcel() {
+    setExporting(true); setError('');
+    try {
+      const qs = new URLSearchParams();
+      Object.entries(filters).forEach(([k, v]) => v && qs.set(k, v));
+      const res = await api.get(`/inspections/export?${qs}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `inspections-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(apiError(err));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div>
-      <h1 className="text-2xl font-bold text-ink-900 mb-4">All Inspections</h1>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-4">
+        <h1 className="text-2xl font-bold text-ink-900">All Inspections</h1>
+        <button className="btn-primary" onClick={downloadExcel} disabled={exporting}>
+          {exporting ? 'Preparing…' : '⬇ Download Excel'}
+        </button>
+      </div>
+      {error && <div className="mb-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">{error}</div>}
 
       <div className="card p-4 mb-4 grid grid-cols-2 md:grid-cols-6 gap-3">
         <input className="input" placeholder="Search…" value={filters.search} onChange={set('search')} />

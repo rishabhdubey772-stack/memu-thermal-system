@@ -15,7 +15,12 @@ router.get('/status', requireRole('ADMIN', 'SUPERVISOR'), asyncHandler(async (re
     db.googleSheetSyncLog.count({ where: { status: 'FAILED' } }),
     db.googleSheetSyncLog.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
   ]);
-  res.json({ pending, synced, failed, recent, googleAuth: getGoogleAuthStatus() });
+  const sheetId = process.env.GOOGLE_SHEET_ID || null;
+  res.json({
+    pending, synced, failed, recent,
+    googleAuth: getGoogleAuthStatus(),
+    sheetUrl: sheetId ? `https://docs.google.com/spreadsheets/d/${sheetId}/edit` : null,
+  });
 }));
 
 router.post('/session/:sessionId', requireRole('ADMIN', 'SUPERVISOR'), asyncHandler(async (req, res) => {

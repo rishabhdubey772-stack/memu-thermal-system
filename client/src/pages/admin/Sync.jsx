@@ -37,7 +37,14 @@ export default function AdminSync() {
         <h3 className="font-bold mb-2">Google API Configuration</h3>
         <pre className="text-xs bg-slate-50 rounded-lg p-3 overflow-x-auto">{JSON.stringify(status.googleAuth, null, 2)}</pre>
         <p className="text-sm text-slate-600 mt-2">If credentials are not configured, the database still works — sync attempts are logged as failed and retried automatically every 15 minutes.</p>
-        <button className="btn-primary mt-3" onClick={retry} disabled={busy}>{busy ? 'Retrying…' : 'Retry Failed Syncs Now'}</button>
+        <div className="flex flex-wrap gap-2 mt-3">
+          <button className="btn-primary" onClick={retry} disabled={busy}>{busy ? 'Retrying…' : 'Retry Failed Syncs Now'}</button>
+          {status.sheetUrl && (
+            <a className="btn-secondary inline-flex items-center" href={status.sheetUrl} target="_blank" rel="noreferrer">
+              📊 Open Google Sheet (all entries)
+            </a>
+          )}
+        </div>
       </div>
 
       <div className="card overflow-x-auto">

@@ -85,6 +85,91 @@ router.get('/', asyncHandler(async (req, res) => {
   res.json({ total, page: Number(page) || 1, limit: take, sessions });
 }));
 
+// ---------- EXPORT ALL INSPECTIONS (Excel) ----------
+router.get('/export', requireRole('SUPERVISOR', 'ADMIN'), asyncHandler(async (req, res) => {
+  const { status, teamId, technicianId, rakeId, from, to, search } = req.query;
+  const where = {};
+  if (teamId) where.teamId = teamId;
+  if (technicianId) where.technicianId = technicianId;
+  if (rakeId) where.rakeId = rakeId;
+  if (status) where.status = status;
+  if (from || to) {
+    where.inspectionDate = {};
+    if (from) where.inspectionDate.gte = new Date(from);
+    if (to) where.inspectionDate.lte = new Date(to);
+  }
+  if (search) {
+    where.OR = [
+      { sessionCode: { contains: search, mode: 'insensitive' } },
+      { rake: { rakeNumber: { contains: search, mode: 'insensitive' } } },
+      { technician: { name: { contains: search, mode: 'insensitive' } } },
+    ];
+  }
+
+  const sessions = await db.inspectionSession.findMany({
+    where,
+    include: {
+      rake: true,
+      team: true,
+      technician: { select: { name: true } },
+      readings: { include: { point: true }, orderBy: { createdAt: 'asc' } },
+    },
+    orderBy: [{ inspectionDate: 'asc' }, { createdAt: 'asc' }],
+    take: 5000,
+  });
+
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'MEMU Thermal Scanning Management System';
+  wb.created = new Date();
+  const ws = wb.addWorksheet('Inspections');
+  ws.columns = [
+    { header: 'Session Code', key: 'session', width: 20 },
+    { header: 'Inspection Date', key: 'date', width: 14 },
+    { header: 'Rake Number', key: 'rake', width: 14 },
+    { header: 'Team', key: 'team', width: 14 },
+    { header: 'Technician', key: 'tech', width: 20 },
+    { header: 'Point ID', key: 'point', width: 24 },
+    { header: 'Max Temp (°C)', key: 'temp', width: 12 },
+    { header: 'Ambient Temp (°C)', key: 'ambient', width: 16 },
+    { header: 'Delta T (°C)', key: 'delta', width: 12 },
+    { header: 'Alert Status', key: 'alert', width: 12 },
+    { header: 'Entry Remark', key: 'remark', width: 30 },
+    { header: 'Reading Status', key: 'rstatus', width: 18 },
+    { header: 'Supervisor Remark', key: 'sremark', width: 30 },
+    { header: 'Entry Time', key: 'entryTime', width: 20 },
+    { header: 'Session Status', key: 'sstatus', width: 18 },
+  ];
+  ws.getRow(1).font = { bold: true };
+
+  for (const s of sessions) {
+    for (const r of s.readings.map(withDerived)) {
+      ws.addRow({
+        session: s.sessionCode,
+        date: new Date(s.inspectionDate).toISOString().slice(0, 10),
+        rake: s.rake.rakeNumber,
+        team: s.team.name,
+        tech: s.technician.name,
+        point: r.point.pointCode,
+        temp: r.temperature,
+        ambient: r.ambientTemperature ?? '',
+        delta: r.deltaTemp ?? '',
+        alert: r.alertStatus || '',
+        remark: r.entryRemark || '',
+        rstatus: r.status,
+        sremark: r.supervisorRemark || '',
+        entryTime: r.entryTimestamp ? new Date(r.entryTimestamp).toLocaleString('en-IN') : '',
+        sstatus: s.status,
+      });
+    }
+  }
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="inspections-${new Date().toISOString().slice(0, 10)}.xlsx"`);
+  await wb.xlsx.write(res);
+  res.end();
+}));
+
 // ---------- DETAIL ----------
 router.get('/:id', asyncHandler(async (req, res) => {
   const session = await db.inspectionSession.findUnique({
