@@ -212,6 +212,7 @@ router.post('/', requireRole('TECHNICIAN'), asyncHandler(async (req, res) => {
     const remark = r.entryRemark ? String(r.entryRemark).trim() : '';
     if (ambient !== null) {
       const d = Number((temp - ambient).toFixed(1));
+      if (d < 0) throw new HttpError(400, `Max temperature cannot be less than ambient temperature (point ${r.pointId}).`);
       if (d >= 25 && !remark) throw new HttpError(400, `Entry remark is required when ΔT is 25°C or above (point ${r.pointId}).`);
     }
     if (seen.has(r.pointId)) throw new HttpError(400, `Duplicate Point ID in submission: ${r.pointId}`);
@@ -301,6 +302,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
           const effAmbient = ambient !== undefined ? ambient : existing.ambientTemperature;
           if (effAmbient != null) {
             const d = Number((temp - effAmbient).toFixed(1));
+            if (d < 0) throw new HttpError(400, `Max temperature cannot be less than ambient temperature (point ${point.pointCode}).`);
             const effRemark = remark !== undefined ? remark : existing.entryRemark;
             if (d >= 25 && !effRemark) {
               throw new HttpError(400, `Entry remark is required when ΔT is 25°C or above (point ${point.pointCode}).`);
@@ -336,6 +338,9 @@ router.put('/:id', asyncHandler(async (req, res) => {
             });
           }
         } else {
+          if (ambient != null && temp < ambient) {
+            throw new HttpError(400, `Max temperature cannot be less than ambient temperature (point ${point.pointCode}).`);
+          }
           const readingCode = newCodes[codeIdx++];
           await tx.temperatureReading.create({
             data: {

@@ -33,13 +33,15 @@ export default function NewInspection() {
   const numOk = v => v !== '' && Number.isFinite(Number(v));
   const deltaOf = r => (!numOk(r.temperature) || !numOk(r.ambientTemperature)) ? null : Number((Number(r.temperature) - Number(r.ambientTemperature)).toFixed(1));
   const needsRemark = r => { const d = deltaOf(r); return d != null && d >= 25; };
-  const valid = rakeId && rows.every(r => r.pointId && numOk(r.temperature) && numOk(r.ambientTemperature) && (!needsRemark(r) || (r.entryRemark || '').trim() !== ''));
+  const isInvalid = r => { const d = deltaOf(r); return d != null && d < 0; };
+  const valid = rakeId && rows.every(r => r.pointId && numOk(r.temperature) && numOk(r.ambientTemperature) && !isInvalid(r) && (!needsRemark(r) || (r.entryRemark || '').trim() !== ''));
 
   async function save(submit = false) {
     setError('');
     if (!rakeId) return setError('Please select a Rake Number.');
     if (rows.some(r => !r.pointId)) return setError('Every row needs a Point ID.');
     if (rows.some(r => !numOk(r.temperature) || !numOk(r.ambientTemperature))) return setError('Max temperature and ambient temperature must be valid numbers for every row.');
+    if (rows.some(isInvalid)) return setError('Max temperature cannot be less than ambient temperature. Please correct the highlighted row(s).');
     if (rows.some(r => needsRemark(r) && !(r.entryRemark || '').trim())) return setError('A remark is required for every row where ΔT is 25°C or above.');
     const dup = rows.map(r => r.pointId).filter((v, i, a) => a.indexOf(v) !== i);
     if (dup.length) return setError(`Duplicate Point ID(s): ${dup.join(', ')}`);
@@ -102,8 +104,11 @@ export default function NewInspection() {
         <div className="space-y-3">
           {rows.map((row, i) => {
             const d = deltaOf(row);
-            const level = d == null ? null : d > 25 ? 'alert' : d === 25 ? 'warning' : 'normal';
-            const badge = level === 'alert'
+            const invalid = d != null && d < 0;
+            const level = invalid ? 'invalid' : d == null ? null : d > 25 ? 'alert' : d === 25 ? 'warning' : 'normal';
+            const badge = level === 'invalid'
+              ? <span className="text-red-600 font-bold">⛔ INVALID — Max temp is below Ambient</span>
+              : level === 'alert'
               ? <span className="text-red-600 font-bold">⚠ ALERT (&gt;25°C)</span>
               : level === 'warning'
               ? <span className="text-amber-600 font-bold">⚠ WARNING (=25°C)</span>
@@ -151,7 +156,7 @@ export default function NewInspection() {
                   ΔT = <b>{d} °C</b>{' '}{badge}
                 </div>
               )}
-              {level !== 'normal' && level != null && (
+              {(level === 'alert' || level === 'warning') && (
                 <div className="col-span-2 sm:col-span-4 -mt-1">
                   <label className="label !mb-1">Entry Remark {level === 'alert' ? '(required — ΔT above 25°C)' : '(required — ΔT at 25°C)'}</label>
                   <input

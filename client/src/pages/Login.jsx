@@ -8,6 +8,7 @@ export default function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -38,7 +39,12 @@ export default function Login() {
           <label className="label">Email</label>
           <input className="input mb-4" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@memu.local" autoComplete="username" />
           <label className="label">Password</label>
-          <input className="input mb-6" type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
+          <div className="relative mb-6">
+            <input className="input pr-16" type={showPw ? 'text' : 'password'} required value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
+            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-brand-600 px-2 py-1" onClick={() => setShowPw(s => !s)}>
+              {showPw ? 'Hide' : 'Show'}
+            </button>
+          </div>
           <button className="btn-primary w-full !py-3" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
         <p className="text-center text-brand-200 text-xs mt-6">Industrial Thermal Inspection Platform</p>

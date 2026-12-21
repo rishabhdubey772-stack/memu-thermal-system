@@ -27,6 +27,10 @@ export default function InspectionDetail() {
 
   async function saveEdits() {
     setBusy(true); setError(''); setMsg('');
+    if (editRows.some(r => r.temperature !== '' && r.ambientTemperature !== '' && r.ambientTemperature != null && Number(r.temperature) < Number(r.ambientTemperature))) {
+      setBusy(false);
+      return setError('Max temperature cannot be less than ambient temperature. Please correct the highlighted row(s).');
+    }
     try {
       await api.put(`/inspections/${id}`, {
         readings: editRows.map(r => ({ pointId: r.pointId, temperature: Number(r.temperature), ambientTemperature: r.ambientTemperature === '' ? null : Number(r.ambientTemperature), entryRemark: (r.entryRemark || '').trim() || null, reason: r.status === 'CORRECTION_REQUIRED' ? 'Correction resubmission' : 'Draft edit' })),
@@ -93,6 +97,7 @@ export default function InspectionDetail() {
                     const a = editable ? editRows[i]?.ambientTemperature : rd.ambientTemperature;
                     const d = t !== '' && t != null && a !== '' && a != null ? Number((Number(t) - Number(a)).toFixed(1)) : null;
                     if (d == null) return '—';
+                    if (d < 0) return <span className="text-red-600 font-bold">{d} °C ⛔ INVALID</span>;
                     if (d > 25) return <span className="text-red-600">{d} °C ⚠ ALERT</span>;
                     if (d === 25) return <span className="text-amber-600">{d} °C ⚠ WARNING</span>;
                     return <span className="text-emerald-600">{d} °C</span>;
