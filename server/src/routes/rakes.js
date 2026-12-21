@@ -3,12 +3,13 @@ const db = require('../lib/prisma');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler, writeAudit } = require('../lib/utils');
 const { HttpError } = require('../middleware/error');
+const { cached, invalidate } = require('../lib/cache');
 
 const router = express.Router();
 router.use(authenticate);
 
 router.get('/', asyncHandler(async (req, res) => {
-  const rakes = await db.rake.findMany({ orderBy: { rakeNumber: 'asc' } });
+  const rakes = await cached('rakes', 60000, () => db.rake.findMany({ orderBy: { rakeNumber: 'asc' } }));
   res.json(rakes);
 }));
 
@@ -22,6 +23,7 @@ router.post('/', requireRole('ADMIN'), asyncHandler(async (req, res) => {
     data: { rakeNumber: String(rakeNumber).trim(), description, remarks: remarks ? String(remarks) : null },
   });
   await writeAudit(req.user.id, 'RAKE_CREATED', 'Rake', rake.id, { rakeNumber: rake.rakeNumber }, req);
+  invalidate('rakes');
   res.status(201).json(rake);
 }));
 
@@ -37,6 +39,7 @@ router.put('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
     },
   });
   await writeAudit(req.user.id, 'RAKE_UPDATED', 'Rake', rake.id, req.body, req);
+  invalidate('rakes');
   res.json(rake);
 }));
 
@@ -49,6 +52,7 @@ router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   }
   await db.rake.delete({ where: { id: rake.id } });
   await writeAudit(req.user.id, 'RAKE_DELETED', 'Rake', rake.id, { rakeNumber: rake.rakeNumber }, req);
+  invalidate('rakes');
   res.json({ message: 'Rake deleted.' });
 }));
 

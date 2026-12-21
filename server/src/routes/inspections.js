@@ -1,4 +1,5 @@
 const express = require('express');
+const { Prisma } = require('@prisma/client');
 const db = require('../lib/prisma');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler, writeAudit, notify, nextSequentialCode, withDerived } = require('../lib/utils');
@@ -46,43 +47,62 @@ function assertEditable(session, user) {
 // ---------- LIST ----------
 router.get('/', asyncHandler(async (req, res) => {
   const { status, teamId, technicianId, rakeId, from, to, search, page = 1, limit = 20 } = req.query;
-  const where = {};
-  if (req.user.role === 'TECHNICIAN') {
-    where.technicianId = req.user.id;
-  } else {
-    if (teamId) where.teamId = teamId;
-    if (technicianId) where.technicianId = technicianId;
-    if (rakeId) where.rakeId = rakeId;
-  }
-  if (status) where.status = status;
-  if (from || to) {
-    where.inspectionDate = {};
-    if (from) where.inspectionDate.gte = new Date(from);
-    if (to) where.inspectionDate.lte = new Date(to);
-  }
-  if (search) {
-    where.OR = [
-      { sessionCode: { contains: search, mode: 'insensitive' } },
-      { rake: { rakeNumber: { contains: search, mode: 'insensitive' } } },
-      { technician: { name: { contains: search, mode: 'insensitive' } } },
-    ];
-  }
   const take = Math.min(Number(limit) || 20, 100);
   const skip = (Math.max(Number(page) || 1, 1) - 1) * take;
-  const [total, sessions] = await Promise.all([
-    db.inspectionSession.count({ where }),
-    db.inspectionSession.findMany({
-      where,
-      include: {
-        rake: true, team: true,
-        technician: { select: { id: true, name: true } },
-        _count: { select: { readings: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take, skip,
-    }),
+
+  // Single-round-trip query — Prisma `include` issues several sequential
+  // queries and each round-trip to the remote DB costs ~400ms.
+  const conds = [];
+  if (req.user.role === 'TECHNICIAN') {
+    conds.push(Prisma.sql`s."technicianId" = ${req.user.id}`);
+  } else {
+    if (teamId) conds.push(Prisma.sql`s."teamId" = ${teamId}`);
+    if (technicianId) conds.push(Prisma.sql`s."technicianId" = ${technicianId}`);
+    if (rakeId) conds.push(Prisma.sql`s."rakeId" = ${rakeId}`);
+  }
+  if (status) conds.push(Prisma.sql`s.status::text = ${status}`);
+  if (from) conds.push(Prisma.sql`s."inspectionDate" >= ${from}::date`);
+  if (to) conds.push(Prisma.sql`s."inspectionDate" <= ${to}::date`);
+  if (search) {
+    const like = `%${search}%`;
+    conds.push(Prisma.sql`(s."sessionCode" ILIKE ${like} OR r."rakeNumber" ILIKE ${like} OR u.name ILIKE ${like})`);
+  }
+  const whereSql = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, ' AND ')}` : Prisma.sql``;
+  const fromSql = Prisma.sql`FROM "InspectionSession" s
+    JOIN "Rake" r ON r.id = s."rakeId"
+    JOIN "Team" t ON t.id = s."teamId"
+    JOIN "User" u ON u.id = s."technicianId" ${whereSql}`;
+
+  const [countRows, rows] = await Promise.all([
+    db.$queryRaw(Prisma.sql`SELECT count(*)::int AS total ${fromSql}`),
+    db.$queryRaw(Prisma.sql`SELECT s.*,
+        r.id AS "rake_id", r."rakeNumber" AS "rake_rakeNumber", r.description AS "rake_description",
+        r.remarks AS "rake_remarks", r."isActive" AS "rake_isActive", r."createdAt" AS "rake_createdAt",
+        t.id AS "team_id", t.name AS "team_name", t.code AS "team_code", t."createdAt" AS "team_createdAt",
+        u.id AS "tech_id", u.name AS "tech_name", u.email AS "tech_email",
+        (SELECT count(*)::int FROM "TemperatureReading" tr WHERE tr."sessionId" = s.id) AS "readingsCount"
+      ${fromSql}
+      ORDER BY s."createdAt" DESC
+      LIMIT ${take} OFFSET ${skip}`),
   ]);
-  res.json({ total, page: Number(page) || 1, limit: take, sessions });
+
+  const sessions = rows.map((r) => {
+    const {
+      readingsCount, rake_id, rake_rakeNumber, rake_description, rake_remarks, rake_isActive, rake_createdAt,
+      team_id, team_name, team_code, team_createdAt,
+      tech_id, tech_name, tech_email,
+      ...session
+    } = r;
+    return {
+      ...session,
+      rake: { id: rake_id, rakeNumber: rake_rakeNumber, description: rake_description, remarks: rake_remarks, isActive: rake_isActive, createdAt: rake_createdAt },
+      team: { id: team_id, name: team_name, code: team_code, createdAt: team_createdAt },
+      technician: { id: tech_id, name: tech_name, email: tech_email },
+      _count: { readings: readingsCount },
+    };
+  });
+
+  res.json({ total: countRows[0]?.total ?? 0, page: Number(page) || 1, limit: take, sessions });
 }));
 
 // ---------- EXPORT ALL INSPECTIONS (Excel) ----------

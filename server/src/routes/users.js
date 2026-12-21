@@ -4,6 +4,7 @@ const db = require('../lib/prisma');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler, writeAudit } = require('../lib/utils');
 const { HttpError } = require('../middleware/error');
+const { cached, invalidate } = require('../lib/cache');
 
 const router = express.Router();
 router.use(authenticate);
@@ -11,10 +12,10 @@ router.use(authenticate);
 const VALID_ROLES = ['ADMIN', 'SUPERVISOR', 'TECHNICIAN'];
 
 router.get('/', requireRole('ADMIN', 'SUPERVISOR'), asyncHandler(async (req, res) => {
-  const users = await db.user.findMany({
+  const users = await cached('users', 60000, () => db.user.findMany({
     include: { team: true },
     orderBy: { createdAt: 'desc' },
-  });
+  }));
   res.json(users.map(({ passwordHash, ...u }) => u));
 }));
 
@@ -33,6 +34,7 @@ router.post('/', requireRole('ADMIN'), asyncHandler(async (req, res) => {
     include: { team: true },
   });
   await writeAudit(req.user.id, 'USER_CREATED', 'User', user.id, { email: user.email, role }, req);
+  invalidate('users');
   const { passwordHash: _, ...safe } = user;
   res.status(201).json(safe);
 }));
@@ -59,6 +61,8 @@ router.put('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
 
   const user = await db.user.update({ where: { id: existing.id }, data, include: { team: true } });
   await writeAudit(req.user.id, 'USER_UPDATED', 'User', user.id, { changes: Object.keys(data) }, req);
+  invalidate('users');
+  invalidate(`authuser:${user.id}`);
   const { passwordHash: _, ...safe } = user;
   res.json(safe);
 }));
@@ -77,6 +81,8 @@ router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   }
   await db.user.delete({ where: { id: existing.id } });
   await writeAudit(req.user.id, 'USER_DELETED', 'User', existing.id, { email: existing.email }, req);
+  invalidate('users');
+  invalidate(`authuser:${existing.id}`);
   res.json({ message: 'User deleted.' });
 }));
 

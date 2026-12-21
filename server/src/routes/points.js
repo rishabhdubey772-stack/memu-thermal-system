@@ -3,6 +3,7 @@ const db = require('../lib/prisma');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { asyncHandler, writeAudit } = require('../lib/utils');
 const { HttpError } = require('../middleware/error');
+const { cached, invalidate } = require('../lib/cache');
 
 const router = express.Router();
 router.use(authenticate);
@@ -11,13 +12,16 @@ router.get('/', asyncHandler(async (req, res) => {
   // Technicians see points for their joined team (or unassigned/global points);
   // ?teamId= lets them use the team chosen in the login popup
   const teamId = req.user.role === 'TECHNICIAN' ? (req.query.teamId || req.user.teamId) : null;
-  const where = req.user.role === 'TECHNICIAN'
-    ? { isActive: true, OR: [{ teamId: teamId || null }, { teamId: null }] }
-    : { isActive: true };
-  const points = await db.inspectionPoint.findMany({
-    where,
-    include: { team: true },
-    orderBy: { pointCode: 'asc' },
+  const cacheKey = `points:${req.user.id}:${teamId || 'all'}`;
+  const points = await cached(cacheKey, 60000, () => {
+    const where = req.user.role === 'TECHNICIAN'
+      ? { isActive: true, OR: [{ teamId: teamId || null }, { teamId: null }] }
+      : { isActive: true };
+    return db.inspectionPoint.findMany({
+      where,
+      include: { team: true },
+      orderBy: { pointCode: 'asc' },
+    });
   });
   res.json(points);
 }));
@@ -32,6 +36,7 @@ router.post('/', requireRole('ADMIN'), asyncHandler(async (req, res) => {
     include: { team: true },
   });
   await writeAudit(req.user.id, 'POINT_CREATED', 'InspectionPoint', point.id, { pointCode: point.pointCode }, req);
+  invalidate('points:');
   res.status(201).json(point);
 }));
 
@@ -48,6 +53,7 @@ router.put('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
     include: { team: true },
   });
   await writeAudit(req.user.id, 'POINT_UPDATED', 'InspectionPoint', point.id, req.body, req);
+  invalidate('points:');
   res.json(point);
 }));
 
@@ -60,6 +66,7 @@ router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
   }
   await db.inspectionPoint.delete({ where: { id: point.id } });
   await writeAudit(req.user.id, 'POINT_DELETED', 'InspectionPoint', point.id, { pointCode: point.pointCode }, req);
+  invalidate('points:');
   res.json({ message: 'Point deleted.' });
 }));
 

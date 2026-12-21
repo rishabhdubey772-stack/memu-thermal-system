@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const prisma = require('../lib/prisma');
+const { cached, invalidate } = require('../lib/cache');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -20,8 +21,14 @@ async function authenticate(req, res, next) {
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) return res.status(401).json({ message: 'Authentication required.' });
     const payload = jwt.verify(token, JWT_SECRET || 'dev-only-secret-change-me');
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user || !user.isActive) return res.status(401).json({ message: 'Account disabled or not found.' });
+    // Cache the per-request user lookup — the remote DB has high latency and
+    // this query runs on every API call. 30s TTL bounds deactivation delay.
+    const user = await cached(`authuser:${payload.sub}`, 30000, () =>
+      prisma.user.findUnique({ where: { id: payload.sub } }));
+    if (!user || !user.isActive) {
+      invalidate(`authuser:${payload.sub}`);
+      return res.status(401).json({ message: 'Account disabled or not found.' });
+    }
     req.user = user;
     next();
   } catch (err) {
