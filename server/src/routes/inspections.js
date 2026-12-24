@@ -73,22 +73,27 @@ router.get('/', asyncHandler(async (req, res) => {
     JOIN "Team" t ON t.id = s."teamId"
     JOIN "User" u ON u.id = s."technicianId" ${whereSql}`;
 
-  const [countRows, rows] = await Promise.all([
-    db.$queryRaw(Prisma.sql`SELECT count(*)::int AS total ${fromSql}`),
-    db.$queryRaw(Prisma.sql`SELECT s.*,
-        r.id AS "rake_id", r."rakeNumber" AS "rake_rakeNumber", r.description AS "rake_description",
-        r.remarks AS "rake_remarks", r."isActive" AS "rake_isActive", r."createdAt" AS "rake_createdAt",
-        t.id AS "team_id", t.name AS "team_name", t.code AS "team_code", t."createdAt" AS "team_createdAt",
-        u.id AS "tech_id", u.name AS "tech_name", u.email AS "tech_email",
-        (SELECT count(*)::int FROM "TemperatureReading" tr WHERE tr."sessionId" = s.id) AS "readingsCount"
-      ${fromSql}
-      ORDER BY s."createdAt" DESC
-      LIMIT ${take} OFFSET ${skip}`),
-  ]);
+  // One round-trip: count(*) OVER () returns the filtered total on every row.
+  const rows = await db.$queryRaw(Prisma.sql`SELECT s.*,
+      r.id AS "rake_id", r."rakeNumber" AS "rake_rakeNumber", r.description AS "rake_description",
+      r.remarks AS "rake_remarks", r."isActive" AS "rake_isActive", r."createdAt" AS "rake_createdAt",
+      t.id AS "team_id", t.name AS "team_name", t.code AS "team_code", t."createdAt" AS "team_createdAt",
+      u.id AS "tech_id", u.name AS "tech_name", u.email AS "tech_email",
+      count(*) OVER ()::int AS "_total",
+      (SELECT count(*)::int FROM "TemperatureReading" tr WHERE tr."sessionId" = s.id) AS "readingsCount"
+    ${fromSql}
+    ORDER BY s."createdAt" DESC
+    LIMIT ${take} OFFSET ${skip}`);
+
+  let total = rows.length ? rows[0]._total : 0;
+  if (!rows.length && skip > 0) {
+    const c = await db.$queryRaw(Prisma.sql`SELECT count(*)::int AS total ${fromSql}`);
+    total = c[0]?.total ?? 0;
+  }
 
   const sessions = rows.map((r) => {
     const {
-      readingsCount, rake_id, rake_rakeNumber, rake_description, rake_remarks, rake_isActive, rake_createdAt,
+      _total, readingsCount, rake_id, rake_rakeNumber, rake_description, rake_remarks, rake_isActive, rake_createdAt,
       team_id, team_name, team_code, team_createdAt,
       tech_id, tech_name, tech_email,
       ...session
@@ -102,7 +107,7 @@ router.get('/', asyncHandler(async (req, res) => {
     };
   });
 
-  res.json({ total: countRows[0]?.total ?? 0, page: Number(page) || 1, limit: take, sessions });
+  res.json({ total, page: Number(page) || 1, limit: take, sessions });
 }));
 
 // ---------- EXPORT ALL INSPECTIONS (Excel) ----------
