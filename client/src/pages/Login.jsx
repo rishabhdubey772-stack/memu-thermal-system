@@ -26,7 +26,15 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-900 via-brand-800 to-slate-900 p-4">
+    <div
+      className="min-h-screen flex items-center justify-center p-4"
+      style={{
+        backgroundImage: 'linear-gradient(rgba(10,22,40,0.72), rgba(10,22,40,0.82)), url(/images/train-bg.svg)',
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+        backgroundAttachment: 'fixed',
+      }}
+    >
       <div className="w-full max-w-md">
         <div className="text-center text-white mb-8">
           <div className="text-2xl font-bold leading-tight">Train Set Depot C.B. Ganj</div>

@@ -139,7 +139,15 @@ export default function Layout() {
       )}
 
       {/* Main */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div
+        className="flex-1 flex flex-col min-w-0"
+        style={{
+          backgroundImage: 'linear-gradient(rgba(241,245,249,0.88), rgba(241,245,249,0.94)), url(/images/train-bg.svg)',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundAttachment: 'fixed',
+        }}
+      >
         <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-3 sticky top-0 z-30">
           <button className="md:hidden btn-secondary !px-3 !py-2" onClick={() => setMenuOpen(true)}>☰</button>
           <div className="flex-1">
