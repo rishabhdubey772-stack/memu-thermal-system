@@ -29,7 +29,7 @@ export default function Login() {
     <div
       className="min-h-screen flex items-center justify-center p-4"
       style={{
-        backgroundImage: 'linear-gradient(rgba(10,22,40,0.72), rgba(10,22,40,0.82)), url(/images/train-bg.svg)',
+        backgroundImage: 'linear-gradient(rgba(15,23,42,0.35), rgba(15,23,42,0.55)), url(/images/train-bg.svg)',
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         backgroundAttachment: 'fixed',

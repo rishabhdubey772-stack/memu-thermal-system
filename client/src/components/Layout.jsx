@@ -142,7 +142,7 @@ export default function Layout() {
       <div
         className="flex-1 flex flex-col min-w-0"
         style={{
-          backgroundImage: 'linear-gradient(rgba(241,245,249,0.88), rgba(241,245,249,0.94)), url(/images/train-bg.svg)',
+          backgroundImage: 'linear-gradient(rgba(248,250,252,0.55), rgba(248,250,252,0.7)), url(/images/train-bg.svg)',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundAttachment: 'fixed',
