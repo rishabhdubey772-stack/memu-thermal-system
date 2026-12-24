@@ -68,6 +68,15 @@ export default function SupervisorInspectionDetail() {
     } catch (e) { setError(apiError(e)); } finally { setBusy(false); }
   }
 
+  async function deleteInspection() {
+    if (!window.confirm(`Delete inspection ${session.sessionCode} and ALL its data (readings, history, approvals)? This cannot be undone.`)) return;
+    setBusy(true); setError('');
+    try {
+      await api.delete(`/inspections/${id}`);
+      navigate('/supervisor/inspections');
+    } catch (e) { setError(apiError(e)); setBusy(false); }
+  }
+
   return (
     <div className="max-w-5xl mx-auto">
       <button className="text-sm text-brand-600 font-semibold mb-3" onClick={() => navigate(-1)}>← Back</button>
@@ -182,6 +191,14 @@ export default function SupervisorInspectionDetail() {
           <h3 className="font-bold mb-2 text-emerald-700">Final Approval</h3>
           <p className="text-sm text-slate-600 mb-3">Final approval permanently locks all readings in this inspection. Only an Admin can reopen it with a mandatory reason.</p>
           <button className="btn-success" disabled={busy} onClick={finalApprove}>Final Approve & Lock</button>
+        </div>
+      )}
+
+      {user?.role === 'ADMIN' && (
+        <div className="card p-5 mt-4 border-red-200">
+          <h3 className="font-bold mb-2 text-red-700">Admin: Delete Inspection</h3>
+          <p className="text-sm text-slate-600 mb-3">Permanently deletes this inspection and all its readings, revisions, approvals and history. This cannot be undone.</p>
+          <button className="btn-danger" disabled={busy} onClick={deleteInspection}>Delete Inspection</button>
         </div>
       )}
 

@@ -592,4 +592,17 @@ router.post('/:id/reopen', requireRole('ADMIN'), asyncHandler(async (req, res) =
   res.json({ message: 'Inspection reopened.' });
 }));
 
+// ---------- DELETE (admin only — removes session + all readings/history) ----------
+router.delete('/:id', requireRole('ADMIN'), asyncHandler(async (req, res) => {
+  const session = await db.inspectionSession.findUnique({
+    where: { id: req.params.id },
+    include: { _count: { select: { readings: true } } },
+  });
+  if (!session) throw new HttpError(404, 'Inspection not found.');
+  await db.inspectionSession.delete({ where: { id: session.id } });
+  await writeAudit(req.user.id, 'INSPECTION_DELETED', 'InspectionSession', session.id,
+    { sessionCode: session.sessionCode, readings: session._count.readings, status: session.status }, req);
+  res.json({ message: `Inspection ${session.sessionCode} and its ${session._count.readings} reading(s) deleted.` });
+}));
+
 module.exports = router;
