@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api, { apiError } from '../../api';
+import { useAuth } from '../../AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 
 const STATUSES = ['', 'DRAFT', 'SUBMITTED', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED', 'FINAL_APPROVED', 'LOCKED'];
 
 export default function SupervisorInspections() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const [filters, setFilters] = useState({ status: '', teamId: '', from: '', to: '', search: '' });
   const [teams, setTeams] = useState([]);
   const [technicians, setTechnicians] = useState([]);
@@ -19,11 +22,22 @@ export default function SupervisorInspections() {
     api.get('/users').then(r => setTechnicians(r.data.filter(u => u.role === 'TECHNICIAN'))).catch(() => {});
   }, []);
 
+  const [refresh, setRefresh] = useState(0);
+
   useEffect(() => {
     const qs = new URLSearchParams({ page, limit: 20 });
     Object.entries(filters).forEach(([k, v]) => v && qs.set(k, v));
     api.get(`/inspections?${qs}`).then(r => setData(r.data)).catch(() => {});
-  }, [page, filters]);
+  }, [page, filters, refresh]);
+
+  async function deleteSession(s) {
+    if (!window.confirm(`Delete inspection ${s.sessionCode} and ALL its data? This cannot be undone.`)) return;
+    setError('');
+    try {
+      await api.delete(`/inspections/${s.id}`);
+      setRefresh(x => x + 1);
+    } catch (e) { setError(apiError(e)); }
+  }
 
   const pages = Math.ceil(data.total / 20);
   const set = k => e => { setFilters(f => ({ ...f, [k]: e.target.value })); setPage(1); };
@@ -77,7 +91,7 @@ export default function SupervisorInspections() {
       <div className="card overflow-x-auto">
         <table className="w-full">
           <thead><tr>
-            <th className="table-th">Session</th><th className="table-th">Rake</th><th className="table-th">Team</th><th className="table-th">Technician</th><th className="table-th">Date</th><th className="table-th">Points</th><th className="table-th">Status</th><th className="table-th"></th>
+            <th className="table-th">Session</th><th className="table-th">Rake</th><th className="table-th">Team</th><th className="table-th">Technician</th><th className="table-th">Date</th><th className="table-th">Points</th><th className="table-th">Status</th><th className="table-th"></th>{isAdmin && <th className="table-th"></th>}
           </tr></thead>
           <tbody>
             {data.sessions.length === 0 && <tr><td colSpan="8" className="table-td text-center text-slate-500 py-8">No inspections found.</td></tr>}
@@ -91,6 +105,11 @@ export default function SupervisorInspections() {
                 <td className="table-td">{s._count.readings}</td>
                 <td className="table-td"><StatusBadge status={s.status} /></td>
                 <td className="table-td"><Link className="text-brand-600 font-semibold text-sm" to={`/supervisor/inspections/${s.id}`}>Review</Link></td>
+                {isAdmin && (
+                  <td className="table-td">
+                    <button className="text-red-600 font-semibold text-sm hover:underline" onClick={() => deleteSession(s)}>Delete</button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
